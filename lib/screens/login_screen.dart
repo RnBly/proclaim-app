@@ -31,6 +31,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
+import '../config/app_colors.dart';
 
 /**
  * LoginScreen 위젯
@@ -137,8 +138,8 @@ class _LoginScreenState extends State<LoginScreen> {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              Color(0xFFCE6E26), // Proclaim 메인 컬러 (진한 주황)
-              Color(0xFFE88D4F), // 밝은 주황
+              AppColors.brand, // Proclaim 메인 컬러 (진한 주황)
+              AppColors.brandLight, // 밝은 주황
             ],
           ),
         ),
@@ -202,7 +203,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         _isLoading
                             ? const CircularProgressIndicator(
                           valueColor: AlwaysStoppedAnimation<Color>(
-                            Color(0xFFCE6E26),
+                            AppColors.brand,
                           ),
                         )
                             : Column(

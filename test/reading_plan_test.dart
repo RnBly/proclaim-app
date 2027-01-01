@@ -127,7 +127,7 @@ void main() {
       ReadingPlan.shareMessage(
           date: date, qtLabel: '열왕기상 1:1-10', mcheyne: mcheyne),
       '''
-📖 1월 1일 (금) 오늘의 말씀
+[1월 1일 (금) 오늘의 말씀]
 
 🌿 말씀 묵상 | 큐티인
 열왕기상 1:1-10

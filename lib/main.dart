@@ -10,6 +10,7 @@ import 'screens/login_screen.dart';
 import 'services/bible_service.dart';
 import 'services/preferences_service.dart';
 import 'config/firebase_config.dart';
+import 'config/app_colors.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -113,7 +114,7 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFCE6E26),
+      backgroundColor: AppColors.brand,
       body: Center(
         child: ScaleTransition(
           scale: _scaleAnimation,

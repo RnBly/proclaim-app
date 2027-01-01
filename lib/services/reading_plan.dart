@@ -282,7 +282,7 @@ class ReadingPlan {
     required List<String> mcheyne,
   }) {
     final sections = [
-      '📖 ${dateLabel(date)} 오늘의 말씀',
+      '[${dateLabel(date)} 오늘의 말씀]',
       if (qtLabel != null) '🌿 말씀 묵상 | 큐티인\n$qtLabel',
       if (mcheyne.isNotEmpty)
         '📚 말씀 통독 | 맥체인\n${mcheyne.map((text) => '• $text').join('\n')}',
