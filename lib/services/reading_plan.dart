@@ -13,9 +13,16 @@ import '../models/bible_reading.dart';
 class QtPassage {
   /// 화면과 안내문에 쓰는 표기 (예: "열왕기상 1:1-10")
   final String label;
+
+  /// 영어 표기 (예: "1 Kings 1:1-10")
+  final String labelEng;
   final List<BibleReading> readings;
 
-  const QtPassage({required this.label, required this.readings});
+  const QtPassage({
+    required this.label,
+    required this.labelEng,
+    required this.readings,
+  });
 }
 
 class ReadingPlan {
@@ -122,6 +129,7 @@ class ReadingPlan {
 
     final readings = <BibleReading>[];
     final labels = <String>[];
+    final labelsEng = <String>[];
     BibleBook? book;
     int? verseChapter; // 바로 앞 조각이 절 단위였다면 그 장
 
@@ -209,10 +217,19 @@ class ReadingPlan {
 
       final unit = startVerse == null ? _chapterUnit(book.koreanShort) : '';
       labels.add('${namesBook ? '${_displayName(book)} ' : ''}$range$unit');
+      // 시편 한 편은 단수로 쓴다 (Psalm 23, Psalms 23-24)
+      final bookEng = book.koreanShort == '시' && startChapter == endChapter
+          ? 'Psalm'
+          : book.englishName;
+      labelsEng.add('${namesBook ? '$bookEng ' : ''}$range');
     }
 
     if (readings.isEmpty) return null;
-    return QtPassage(label: labels.join(', '), readings: readings);
+    return QtPassage(
+      label: labels.join(', '),
+      labelEng: labelsEng.join(', '),
+      readings: readings,
+    );
   }
 
   // ========== 맥체인 ==========

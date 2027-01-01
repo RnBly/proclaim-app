@@ -278,11 +278,8 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
     final isQt = type == 'qtin';
     // 큐티인은 본문이 하나라 제목만으로 충분하다
     final summary = isQt
-        ? const <String>[]
-        : BibleService()
-            .getMcheynePassages(_selectedDate)
-            .map((p) => p.label)
-            .toList();
+        ? const <QtPassage>[]
+        : BibleService().getMcheynePassages(_selectedDate);
 
     return BiblePage(
       // 날짜가 바뀌면 맨 위부터, 페이지를 오갈 때는 읽던 위치 유지

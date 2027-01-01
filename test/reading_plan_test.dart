@@ -38,6 +38,16 @@ void main() {
       expect(parse('아가 8:1-14; 디도서 1:1-4')!.label, '아가 8:1-14, 디도서 1:1-4');
     });
 
+    test('영어 표기', () {
+      String eng(String text) => parse(text)!.labelEng;
+      expect(eng('열왕기상 1:1-10'), '1 Kings 1:1-10');
+      expect(eng('시편 23편'), 'Psalm 23');
+      expect(eng('시편 11-12편'), 'Psalms 11-12');
+      expect(eng('출애굽기 11:1-12:21'), 'Exodus 11:1-12:21');
+      expect(eng('예레미야 36장, 45장'), 'Jeremiah 36, 45');
+      expect(eng('요한일서 1장'), '1 John 1');
+    });
+
     test('이해할 수 없는 표기는 null', () {
       for (final bad in ['', '성탄절 특별본문', '열왕기상', '열왕기상 30:1-2', '열왕기상 1:10-1', '1:1-10']) {
         expect(parse(bad), isNull, reason: bad);

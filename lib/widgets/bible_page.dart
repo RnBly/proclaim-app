@@ -19,6 +19,7 @@
 
 import 'package:flutter/material.dart';
 import '../services/bible_service.dart';
+import '../services/reading_plan.dart';
 import '../models/bible_reading.dart';
 import 'translation_dialog.dart';
 import '../config/meditation_colors.dart';
@@ -40,8 +41,8 @@ class BiblePage extends StatefulWidget {
   final VoidCallback? onLoginPrompt;
   final double initialProgress;
 
-  /// 본문 위에 보여줄 오늘의 본문 목록 (예: ["창세기 1장", "마태복음 1장"])
-  final List<String> summary;
+  /// 본문 위에 역본에 맞는 언어로 보여줄 오늘의 본문 목록
+  final List<QtPassage> summary;
   final String emptyMessage;
 
   const BiblePage({
@@ -149,6 +150,18 @@ class _BiblePageState extends State<BiblePage> {
       fontWeight: FontWeight.w600,
       color: Color(0xFF9A4E16),
     );
+    final korean = summary.map((p) => p.label).toList();
+    final english = summary.map((p) => p.labelEng).toList();
+
+    // 한 줄에 두 본문씩. 이름이 길면 줄을 바꾸지 않고 글자를 줄인다
+    List<Widget> lines(List<String> labels, TextStyle style) => [
+          for (int i = 0; i < labels.length; i += 2)
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(labels.skip(i).take(2).join(' · '), style: style),
+            ),
+        ];
+
     return Container(
       margin: const EdgeInsets.only(bottom: 24),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -156,13 +169,21 @@ class _BiblePageState extends State<BiblePage> {
         color: const Color(0xFFCE6E26).withOpacity(0.08),
         borderRadius: BorderRadius.circular(10),
       ),
-      // 한 줄에 두 본문씩. 이름이 길면 줄을 바꾸지 않고 글자를 줄인다
       child: Column(
         children: [
-          for (int i = 0; i < summary.length; i += 2)
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(summary.skip(i).take(2).join(' · '), style: style),
+          if (widget.translation != Translation.esv) ...lines(korean, style),
+          if (widget.translation == Translation.compare)
+            const SizedBox(height: 6),
+          if (widget.translation != Translation.korean)
+            ...lines(
+              english,
+              widget.translation == Translation.esv
+                  ? style
+                  : style.copyWith(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: Colors.grey.shade600,
+                    ),
             ),
         ],
       ),
