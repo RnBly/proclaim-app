@@ -376,6 +376,7 @@ class _MonthlyReadingScreenState extends State<MonthlyReadingScreen> with Ticker
       context: context,
       builder: (context) => custom.DatePickerDialog(
         initialDate: _selectedDate,
+        monthlyPlan: true,
         onDateSelected: (date) {
           // 31일 선택 시 → 달력 표시 (읽기 계획 없음)
           if (date.day == 31 && date.month != 1 && date.month != 3) {

@@ -31,6 +31,7 @@ import 'package:path_provider/path_provider.dart';
 // import 'package:csv/csv.dart';  ← 이 줄 삭제!
 import '../models/bible_reading.dart';
 import '../config/secrets.dart';
+import 'reading_plan.dart';
 
 class BibleService {
   static final BibleService _instance = BibleService._internal();
@@ -43,12 +44,18 @@ class BibleService {
   List<BibleReading>? _psalmsData;
   List<BibleReading>? _newTestamentData;
   
+  // 큐티인 본문 (yyyy-MM-dd → "열왕기상 1:1-10")
+  static const String _qtSheet = 'QTin';
+  final Map<String, String> _qtPlan = {};
+
   // 한 달 통독 데이터
   List<BibleReading>? _monthlyReadingData;
   List<BibleReading>? _monthlyPsalmsData;
 
   Future<void> initialize() async {
     print('🚀 Initializing Bible Service...');
+
+    final qtPlanLoading = _loadQtPlan();
 
     try {
       await _loadReadingPlanFromGoogleSheets();
@@ -67,6 +74,47 @@ class BibleService {
       print('📦 Using local JSON...');
       await _loadBibleFromAssets();
     }
+
+    await qtPlanLoading;
+  }
+
+  // ===== 큐티인 본문 =====
+
+  /// 앱에 포함된 일정 위에 구글 시트 'QTin' 탭(날짜, 본문)을 덮어쓴다.
+  /// 시트만 고치면 재배포 없이 본문이 바뀐다.
+  Future<void> _loadQtPlan() async {
+    try {
+      _qtPlan.addAll(ReadingPlan.parseQtCsv(
+          await rootBundle.loadString('assets/qtin_plan.csv')));
+    } catch (e) {
+      print('⚠️ Bundled QT plan failed: $e');
+    }
+    try {
+      // headers=1: 모든 칸이 글자여도 첫 줄을 머리글로 인식시킨다
+      final csv = await _fetchSheetAsCsv('$_qtSheet&headers=1');
+      _qtPlan.addAll(ReadingPlan.parseQtCsv(csv));
+    } catch (e) {
+      print('⚠️ QT sheet failed: $e');
+    }
+    print('  ✓ QT plan: ${_qtPlan.length} entries');
+  }
+
+  /// 해당 날짜의 큐티인 본문. 등록되지 않았거나 표기를 해석할 수 없으면 null.
+  QtPassage? getQtPassage(DateTime date) {
+    final key = ReadingPlan.dateKey(date);
+    final text = _qtPlan[key];
+    if (text == null) return null;
+
+    final passage = ReadingPlan.parsePassage(
+      text,
+      date: key,
+      lastVerse: (book, chapter) {
+        final verses = getVerses(book, chapter, chapter);
+        return verses.isEmpty ? 1 : verses.last.verseNumber;
+      },
+    );
+    if (passage == null) print('⚠️ QT 본문 표기를 해석할 수 없음: $key "$text"');
+    return passage;
   }
 
   // ===== Google Sheets에서 직접 읽기 =====
@@ -503,6 +551,15 @@ class BibleService {
       case 'new':
         data = _newTestamentData;
         break;
+      case 'qtin':
+        return getQtPassage(date)?.readings ?? [];
+      case 'mcheyne':
+        // 기존 세 시트가 곧 맥체인표이므로 순서만 맞춰 합친다
+        return ReadingPlan.mcheyneOrder(
+          old: getAllReadingsForDate(date, 'old'),
+          second: getAllReadingsForDate(date, 'psalms'),
+          fourth: getAllReadingsForDate(date, 'new'),
+        );
       case 'monthly':
         // 한 달 통독의 경우 날짜의 일(day)을 기준으로 가져오기
         return getAllMonthlyReadings(date);

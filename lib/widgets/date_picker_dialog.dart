@@ -15,13 +15,15 @@ import 'package:flutter/material.dart';
 class DatePickerDialog extends StatefulWidget {
   final DateTime initialDate;
   final Function(DateTime) onDateSelected;
-  final Function(int year, int month)? onShow31Calendar;
+
+  /// 한 달 통독용: 31일에는 읽을 본문이 없어 날짜 대신 달력 보기로 표시한다
+  final bool monthlyPlan;
 
   const DatePickerDialog({
     super.key,
     required this.initialDate,
     required this.onDateSelected,
-    this.onShow31Calendar,
+    this.monthlyPlan = false,
   });
 
   @override
@@ -37,7 +39,7 @@ class _DatePickerDialogState extends State<DatePickerDialog> {
 
   // 달력 보기용 31일 여부 - 1월, 3월만 정상 선택, 나머지는 달력 보기
   bool _is31st(DateTime date) {
-    if (date.day != 31) return false;
+    if (!widget.monthlyPlan || date.day != 31) return false;
     if (date.month == 1 || date.month == 3) return false;
     return true;
   }
@@ -70,7 +72,10 @@ class _DatePickerDialogState extends State<DatePickerDialog> {
       result.add(current);
       // 30일 달에서 31일 삽입 (4월 이후만: 4, 6, 9, 11월)
       final daysInMonth = DateTime(current.year, current.month + 1, 0).day;
-      if (current.day == 30 && daysInMonth == 30 && current.month >= 4) {
+      if (widget.monthlyPlan &&
+          current.day == 30 &&
+          daysInMonth == 30 &&
+          current.month >= 4) {
         result.add(DateTime(current.year, current.month, 31));
       }
       current = current.add(const Duration(days: 1));

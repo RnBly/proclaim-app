@@ -3,8 +3,8 @@
 /// 앱의 메인 화면
 /// 
 /// 주요 기능:
-/// - 오늘 날짜의 성경 읽기 계획 표시 (구약, 시편, 신약)
-/// - 각 읽기 계획 클릭 시 BiblePage로 이동
+/// - 1페이지: 말씀 묵상(큐티인), 2페이지: 말씀 통독(맥체인 네 본문을 이어서 표시)
+/// - 카카오톡에 올릴 오늘의 본문 안내문 복사
 /// - 날짜 선택 버튼 (DatePickerDialog)
 /// - 역본 선택 버튼 (TranslationDialog)
 /// - 설정 버튼 (SettingsDialog)
@@ -21,6 +21,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/bible_service.dart';
 import '../services/preferences_service.dart';
+import '../services/reading_plan.dart';
 import '../services/auth_service.dart';
 import '../services/meditation_service.dart';
 import '../models/bible_reading.dart';
@@ -35,6 +36,7 @@ import '../widgets/meditation_writing_dialog.dart';
 import '../widgets/color_selection_dialog.dart';
 import '../widgets/meditation_view_dialog.dart';
 import '../widgets/reading_mode_dialog.dart';
+import '../widgets/reading_tab_bar.dart';
 import 'bible_reader_screen.dart';
 import 'monthly_reading_screen.dart';
 import 'login_screen.dart';
@@ -55,10 +57,11 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
   int _currentPage = 0;
   DateTime _selectedDate = DateTime.now();
   Translation _currentTranslation = Translation.korean;
+  // 페이지 순서
+  static const List<String> _pageTypes = ['qtin', 'mcheyne'];
+
   final Map<String, Set<String>> _selectedVerses = {
-    'old': {},
-    'psalms': {},
-    'new': {},
+    for (final type in _pageTypes) type: {},
   };
 
   // 글씨 크기 상태
@@ -67,9 +70,8 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
 
   // 페이지별 스크롤 진행도 (각 페이지 독립적으로 관리)
   final Map<int, double> _scrollProgressByPage = {
-    0: 0.0,  // 시편
-    1: 0.0,  // 구약
-    2: 0.0,  // 신약
+    0: 0.0,  // 큐티인
+    1: 0.0,  // 맥체인
   };
 
   // 하이라이트된 구절 정보 (book-chapter-verse -> color)
@@ -134,7 +136,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
   @override
   Widget build(BuildContext context) {
     super.build(context); // AutomaticKeepAliveClientMixin 필수
-    final dateStr = '${_selectedDate.month}월 ${_selectedDate.day}일';
+    final dateStr = ReadingPlan.dateLabel(_selectedDate);
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -144,19 +146,35 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
         title: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            GestureDetector(
-              onTap: _showDatePicker,
-              child: Text(
-                '오늘의 말씀($dateStr)',
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.black87,
+            Flexible(
+              child: GestureDetector(
+                onTap: _showDatePicker,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        dateStr,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.black87,
+                        ),
+                      ),
+                    ),
+                    const Icon(Icons.arrow_drop_down, color: Colors.black54),
+                  ],
                 ),
               ),
             ),
             Row(
               children: [
+                IconButton(
+                  icon: const Icon(Icons.share, color: Colors.black87),
+                  tooltip: '오늘의 본문 안내 복사',
+                  onPressed: _copyShareMessage,
+                ),
                 IconButton(
                   icon: const Icon(Icons.menu_book, color: Colors.black87),
                   onPressed: _showBibleSelectionDialog,
@@ -165,42 +183,26 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
                   icon: const Icon(Icons.settings, color: Colors.black87),
                   onPressed: _showSettingsDialog,
                 ),
-                IconButton(
-                  icon: Icon(
-                    Icons.arrow_back_ios,
-                    color: _currentPage > 0 ? Colors.black87 : Colors.grey[300],
-                  ),
-                  onPressed: _currentPage > 0
-                      ? () {
-                    _pageController.previousPage(
-                      duration: const Duration(milliseconds: 300),
-                      curve: Curves.easeInOut,
-                    );
-                  }
-                      : null,
-                ),
-                IconButton(
-                  icon: Icon(
-                    Icons.arrow_forward_ios,
-                    color: _currentPage < 2 ? Colors.black87 : Colors.grey[300],
-                  ),
-                  onPressed: _currentPage < 2
-                      ? () {
-                    _pageController.nextPage(
-                      duration: const Duration(milliseconds: 300),
-                      curve: Curves.easeInOut,
-                    );
-                  }
-                      : null,
-                ),
               ],
             ),
           ],
         ),
       ),
-      body: NotificationListener<ScrollNotification>(
+      body: Column(
+        children: [
+          ReadingTabBar(
+            currentPage: _currentPage,
+            onTap: (index) => _pageController.animateToPage(
+              index,
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeInOut,
+            ),
+          ),
+          Expanded(child: NotificationListener<ScrollNotification>(
         onNotification: (notification) {
-          if (notification is ScrollUpdateNotification) {
+          // 페이지를 옆으로 넘기는 스크롤은 읽기 진행도가 아니다
+          if (notification is ScrollUpdateNotification &&
+              notification.metrics.axis == Axis.vertical) {
             final maxScroll = notification.metrics.maxScrollExtent;
             final currentScroll = notification.metrics.pixels;
             setState(() {
@@ -221,45 +223,13 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
             });
           },
           children: [
-            BiblePage(
-              sheetType: 'psalms',
-              selectedDate: _selectedDate,
-              translation: _currentTranslation,
-              selectedVerses: _selectedVerses['psalms']!,
-              highlightedVerses: _highlightedVerses,
-              onVerseToggle: (key) => _toggleVerse('psalms', key),
-              onMeditationView: _viewMeditation,
-              titleFontSize: _titleFontSize,
-              bodyFontSize: _bodyFontSize,
-            ),
-            BiblePage(
-              sheetType: 'old',
-              selectedDate: _selectedDate,
-              translation: _currentTranslation,
-              selectedVerses: _selectedVerses['old']!,
-              highlightedVerses: _highlightedVerses,
-              onVerseToggle: (key) => _toggleVerse('old', key),
-              onMeditationView: _viewMeditation,
-              titleFontSize: _titleFontSize,
-              bodyFontSize: _bodyFontSize,
-            ),
-            BiblePage(
-              sheetType: 'new',
-              selectedDate: _selectedDate,
-              translation: _currentTranslation,
-              selectedVerses: _selectedVerses['new']!,
-              highlightedVerses: _highlightedVerses,
-              onVerseToggle: (key) => _toggleVerse('new', key),
-              onMeditationView: _viewMeditation,
-              titleFontSize: _titleFontSize,
-              bodyFontSize: _bodyFontSize,
-            ),
+            for (final type in _pageTypes) _buildReadingPage(type),
           ],
         ),
+      )),
+        ],
       ),
-      floatingActionButton: _selectedVerses['old']!.isNotEmpty ||
-              _selectedVerses['psalms']!.isNotEmpty ||
-              _selectedVerses['new']!.isNotEmpty
+      floatingActionButton: _selectedVerses.values.any((keys) => keys.isNotEmpty)
           ? MeditationActionButtons(
               heroTagPrefix: 'home',
               opacity: _getButtonOpacity(),
@@ -273,6 +243,65 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
     );
   }
   
+  Widget _buildReadingPage(String type) {
+    final isQt = type == 'qtin';
+    // 큐티인은 본문이 하나라 제목만으로 충분하다
+    final summary = isQt
+        ? const <String>[]
+        : BibleService()
+            .getAllReadingsForDate(_selectedDate, type)
+            .map(ReadingPlan.label)
+            .toList();
+
+    return BiblePage(
+      // 날짜가 바뀌면 맨 위부터, 페이지를 오갈 때는 읽던 위치 유지
+      key: PageStorageKey('$type-${ReadingPlan.dateKey(_selectedDate)}'),
+      sheetType: type,
+      selectedDate: _selectedDate,
+      translation: _currentTranslation,
+      selectedVerses: _selectedVerses[type]!,
+      highlightedVerses: _highlightedVerses,
+      onVerseToggle: (key) => _toggleVerse(type, key),
+      onMeditationView: _viewMeditation,
+      titleFontSize: _titleFontSize,
+      bodyFontSize: _bodyFontSize,
+      summary: summary,
+      emptyMessage: isQt
+          ? '이 날짜의 큐티인 본문이\n아직 등록되지 않았습니다'
+          : '데이터를 불러올 수 없습니다',
+    );
+  }
+
+  void _clearSelection() {
+    for (final keys in _selectedVerses.values) {
+      keys.clear();
+    }
+  }
+
+  // 카카오톡에 올릴 오늘의 본문 안내문 복사
+  Future<void> _copyShareMessage() async {
+    final qtLabel = BibleService().getQtPassage(_selectedDate)?.label;
+    final message = ReadingPlan.shareMessage(
+      date: _selectedDate,
+      qtLabel: qtLabel,
+      mcheyne: BibleService().getAllReadingsForDate(_selectedDate, 'mcheyne'),
+    );
+
+    String result;
+    try {
+      await Clipboard.setData(ClipboardData(text: message));
+      result = qtLabel == null
+          ? '큐티인 본문이 없어 맥체인만 복사했습니다'
+          : '오늘의 본문을 복사했습니다. 카카오톡에 붙여넣으세요';
+    } catch (e) {
+      result = '복사하지 못했습니다. 다시 눌러주세요';
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(result), duration: const Duration(seconds: 2)),
+    );
+  }
+
   // 복사 버튼 투명도 계산 (현재 페이지의 스크롤 진행도 기준)
   double _getButtonOpacity() {
     final progress = _scrollProgressByPage[_currentPage] ?? 0.0;
@@ -295,9 +324,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
         onDateSelected: (date) {
           setState(() {
             _selectedDate = date;
-            _selectedVerses['old']!.clear();
-            _selectedVerses['psalms']!.clear();
-            _selectedVerses['new']!.clear();
+            _clearSelection();
           });
         },
       ),
@@ -314,9 +341,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
         onTranslationChanged: (translation) {
           setState(() {
             _currentTranslation = translation;
-            _selectedVerses['old']!.clear();
-            _selectedVerses['psalms']!.clear();
-            _selectedVerses['new']!.clear();
+            _clearSelection();
           });
           final prefs = PreferencesService();
           if (translation == Translation.korean) {
@@ -532,9 +557,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
       );
 
       setState(() {
-        _selectedVerses['old']!.clear();
-        _selectedVerses['psalms']!.clear();
-        _selectedVerses['new']!.clear();
+        _clearSelection();
       });
     }
   }
@@ -592,7 +615,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
   Future<List<VerseReference>> _getSelectedVerseReferences() async {
     final List<VerseReference> verses = [];
 
-    for (var sheetType in ['psalms', 'old', 'new']) {
+    for (var sheetType in _pageTypes) {
       final readings = BibleService().getAllReadingsForDate(_selectedDate, sheetType);
 
       for (var reading in readings) {
@@ -666,9 +689,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
       );
 
       setState(() {
-        _selectedVerses['old']!.clear();
-        _selectedVerses['psalms']!.clear();
-        _selectedVerses['new']!.clear();
+        _clearSelection();
       });
     }
   }
@@ -1045,9 +1066,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
             );
 
             setState(() {
-              _selectedVerses['old']!.clear();
-              _selectedVerses['psalms']!.clear();
-              _selectedVerses['new']!.clear();
+              _clearSelection();
             });
           }
         },
@@ -1058,7 +1077,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
   Future<String> _getKoreanFormat() async {
     final List<SelectedVerse> allSelected = [];
 
-    for (var sheetType in ['psalms', 'old', 'new']) {
+    for (var sheetType in _pageTypes) {
       final readings = BibleService().getAllReadingsForDate(_selectedDate, sheetType);
 
       for (var reading in readings) {
@@ -1092,7 +1111,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
   Future<String> _getEsvFormat() async {
     final List<SelectedVerseEsv> allSelected = [];
 
-    for (var sheetType in ['psalms', 'old', 'new']) {
+    for (var sheetType in _pageTypes) {
       final readings = BibleService().getAllReadingsForDate(_selectedDate, sheetType);
 
       for (var reading in readings) {
@@ -1140,7 +1159,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
   Future<String> _getCompareFormat() async {
     final List<SelectedVerseCompare> allSelected = [];
 
-    for (var sheetType in ['psalms', 'old', 'new']) {
+    for (var sheetType in _pageTypes) {
       final readings = BibleService().getAllReadingsForDate(_selectedDate, sheetType);
 
       for (var reading in readings) {

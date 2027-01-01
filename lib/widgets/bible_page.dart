@@ -40,6 +40,10 @@ class BiblePage extends StatefulWidget {
   final VoidCallback? onLoginPrompt;
   final double initialProgress;
 
+  /// 본문 위에 보여줄 오늘의 본문 목록 (예: ["창세기 1장", "마태복음 1장"])
+  final List<String> summary;
+  final String emptyMessage;
+
   const BiblePage({
     super.key,
     required this.sheetType,
@@ -57,6 +61,8 @@ class BiblePage extends StatefulWidget {
     this.onCompletePressed,
     this.onLoginPrompt,
     this.initialProgress = 0.0,
+    this.summary = const [],
+    this.emptyMessage = '데이터를 불러올 수 없습니다',
   });
 
   @override
@@ -125,13 +131,64 @@ class _BiblePageState extends State<BiblePage> {
     return isEnglish ? 'Chapter $chapter' : '$chapter장';
   }
 
+  // 장의 일부만 읽는 날의 절 범위 (예: " 1-10절")
+  String _getVerseRangeText(BibleReading reading, {bool isEnglish = false}) {
+    final range = reading.verseRange?.replaceAll(' ', '') ?? '';
+    if (range.isEmpty) return '';
+    final ends = range.split('-');
+    final text = ends.length == 2 && ends[0] == ends[1] ? ends[0] : range;
+    return isEnglish ? ':$text' : ' $text절';
+  }
+
+  Widget _buildSummary() {
+    final summary = widget.summary;
+    if (summary.isEmpty) return const SizedBox.shrink();
+    const style = TextStyle(
+      fontSize: 15,
+      height: 1.5,
+      fontWeight: FontWeight.w600,
+      color: Color(0xFF9A4E16),
+    );
+    return Container(
+      margin: const EdgeInsets.only(bottom: 24),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFCE6E26).withOpacity(0.08),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      // 한 줄에 두 본문씩. 이름이 길면 줄을 바꾸지 않고 글자를 줄인다
+      child: Column(
+        children: [
+          for (int i = 0; i < summary.length; i += 2)
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(summary.skip(i).take(2).join(' · '), style: style),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // 같은 날짜의 모든 읽기 계획 가져오기
     final readings = BibleService().getAllReadingsForDate(widget.selectedDate, widget.sheetType);
 
     if (readings.isEmpty) {
-      return const Center(child: Text('데이터를 불러올 수 없습니다'));
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            widget.emptyMessage,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 16,
+              height: 1.6,
+              color: Colors.grey.shade600,
+            ),
+          ),
+        ),
+      );
     }
 
     return Stack(
@@ -292,6 +349,8 @@ class _BiblePageState extends State<BiblePage> {
       controller: _scrollController,
       padding: const EdgeInsets.all(20),
       children: [
+        _buildSummary(),
+
         // 각 읽기 계획에 대해 콘텐츠 생성
         for (var reading in readings) ...[
           // 각 장별로 분리하여 표시
@@ -303,7 +362,7 @@ class _BiblePageState extends State<BiblePage> {
                 top: chapter == reading.startChapter ? 0 : 30,
               ),
               child: Text(
-                '${reading.fullName} ${_getChapterText(reading.book, chapter)}',
+                '${reading.fullName} ${_getChapterText(reading.book, chapter)}${_getVerseRangeText(reading)}',
                 style: TextStyle(
                   fontSize: widget.titleFontSize,
                   fontWeight: FontWeight.bold,
@@ -444,6 +503,8 @@ class _BiblePageState extends State<BiblePage> {
       controller: _scrollController,
       padding: const EdgeInsets.all(20),
       children: [
+        _buildSummary(),
+
         // 각 읽기 계획에 대해 콘텐츠 생성
         for (var reading in readings) ...[
           // 각 장별로 분리하여 표시
@@ -455,7 +516,7 @@ class _BiblePageState extends State<BiblePage> {
                 top: chapter == reading.startChapter ? 0 : 30,
               ),
               child: Text(
-                '${reading.fullNameEng} ${_getChapterText(reading.bookEng, chapter, isEnglish: true)}',
+                '${reading.fullNameEng} ${_getChapterText(reading.bookEng, chapter, isEnglish: true)}${_getVerseRangeText(reading, isEnglish: true)}',
                 style: TextStyle(
                   fontSize: widget.titleFontSize,
                   fontWeight: FontWeight.bold,
@@ -608,6 +669,8 @@ class _BiblePageState extends State<BiblePage> {
       controller: _scrollController,
       padding: const EdgeInsets.all(20),
       children: [
+        _buildSummary(),
+
         // 각 읽기 계획에 대해 콘텐츠 생성
         for (var reading in readings) ...[
           // 각 장별로 분리하여 표시
@@ -619,7 +682,7 @@ class _BiblePageState extends State<BiblePage> {
                 top: chapter == reading.startChapter ? 0 : 30,
               ),
               child: Text(
-                '${reading.fullName} ${_getChapterText(reading.book, chapter)}',
+                '${reading.fullName} ${_getChapterText(reading.book, chapter)}${_getVerseRangeText(reading)}',
                 style: TextStyle(
                   fontSize: widget.titleFontSize,
                   fontWeight: FontWeight.bold,
@@ -630,7 +693,7 @@ class _BiblePageState extends State<BiblePage> {
             Padding(
               padding: const EdgeInsets.only(bottom: 15),
               child: Text(
-                '${reading.fullNameEng} ${_getChapterText(reading.bookEng, chapter, isEnglish: true)}',
+                '${reading.fullNameEng} ${_getChapterText(reading.bookEng, chapter, isEnglish: true)}${_getVerseRangeText(reading, isEnglish: true)}',
                 style: TextStyle(
                   fontSize: widget.titleFontSize - 2,
                   fontWeight: FontWeight.w500,
