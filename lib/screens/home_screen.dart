@@ -1136,7 +1136,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
 
     final formattedText = BibleService().formatSelectedVerses(allSelected);
     
-    return '$formattedText\n\n👇오늘의 말씀읽기👇\nhttps://rnbly.github.io/proclaim-app/';
+    return formattedText;
   }
 
   Future<String> _getEsvFormat() async {
@@ -1184,7 +1184,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
 
     final formattedText = BibleService().formatSelectedVersesEsv(allSelected);
     
-    return '$formattedText\n\n👇Today\'s Scripture Reading👇\nhttps://rnbly.github.io/proclaim-app/';
+    return formattedText;
   }
 
   Future<String> _getCompareFormat() async {
@@ -1231,7 +1231,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
 
     final formattedText = BibleService().formatSelectedVersesCompare(allSelected);
     
-    return '$formattedText\n\n👇오늘의 말씀읽기👇\nhttps://rnbly.github.io/proclaim-app/';
+    return formattedText;
   }
 
   Future<void> _showBibleSelectionDialog() async {

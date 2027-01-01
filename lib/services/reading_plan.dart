@@ -21,7 +21,7 @@ class QtPassage {
 class ReadingPlan {
   ReadingPlan._();
 
-  static const String shareLink = 'https://bit.ly/오늘말씀';
+  static const String shareLink = 'https://rnbly.github.io/proclaim-app/';
 
   /// 시트마다 표기가 다른 책 이름
   static const Map<String, String> _aliases = {
@@ -266,7 +266,7 @@ class ReadingPlan {
       if (qtLabel != null) '🌿 말씀 묵상 | 큐티인\n$qtLabel',
       if (mcheyne.isNotEmpty)
         '📚 말씀 통독 | 맥체인\n${mcheyne.map((r) => '• ${label(r)}').join('\n')}',
-      '👇 말씀 읽기 👇\n$shareLink',
+      '👇오늘의 말씀읽기👇\n$shareLink',
     ];
     return sections.join('\n\n');
   }

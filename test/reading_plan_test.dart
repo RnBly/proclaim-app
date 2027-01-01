@@ -126,8 +126,8 @@ void main() {
 • 에스라 1장
 • 사도행전 1장
 
-👇 말씀 읽기 👇
-https://bit.ly/오늘말씀''',
+👇오늘의 말씀읽기👇
+https://rnbly.github.io/proclaim-app/''',
     );
     expect(
       ReadingPlan.shareMessage(date: date, qtLabel: null, mcheyne: mcheyne),
