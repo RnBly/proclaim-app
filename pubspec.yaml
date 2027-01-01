@@ -44,4 +44,5 @@ flutter:
     - assets/bible.json
     - assets/bible_esv.json
     - assets/qtin_plan.csv
+    - assets/mcheyne_plan.csv
     - assets/images/shofar_logo.png

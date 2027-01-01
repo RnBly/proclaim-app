@@ -280,8 +280,8 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
     final summary = isQt
         ? const <String>[]
         : BibleService()
-            .getAllReadingsForDate(_selectedDate, type)
-            .map(ReadingPlan.label)
+            .getMcheynePassages(_selectedDate)
+            .map((p) => p.label)
             .toList();
 
     return BiblePage(
@@ -315,7 +315,10 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
     final message = ReadingPlan.shareMessage(
       date: _selectedDate,
       qtLabel: qtLabel,
-      mcheyne: BibleService().getAllReadingsForDate(_selectedDate, 'mcheyne'),
+      mcheyne: BibleService()
+          .getMcheynePassages(_selectedDate)
+          .map((p) => p.label)
+          .toList(),
     );
 
     String result;

@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:proclaim/models/bible_reading.dart';
 import 'package:proclaim/services/reading_plan.dart';
 
 void main() {
@@ -17,18 +16,6 @@ void main() {
           '${r.book} ${r.startChapter}-${r.endChapter} ${r.verseRange ?? ''}'
               .trim())
       .toList();
-
-  BibleReading reading(String book, String name, int chapter, [String? verse]) =>
-      BibleReading(
-        date: '',
-        book: book,
-        bookEng: '',
-        startChapter: chapter,
-        endChapter: chapter,
-        fullName: name,
-        fullNameEng: '',
-        verseRange: verse,
-      );
 
   group('큐티인 본문 표기', () {
     test('기본형과 줄임말', () {
@@ -84,32 +71,47 @@ void main() {
     });
   });
 
-  test('맥체인 순서: 한 본문이 두 장에 걸쳐도 나뉘지 않는다', () {
-    final result = ReadingPlan.mcheyneOrder(
-      old: [
-        reading('출', '출애굽기', 11),
-        reading('출', '출애굽기', 12, '1-21'),
-        reading('욥', '욥기', 29),
-      ],
-      second: [reading('눅', '누가복음', 14)],
-      fourth: [reading('고전', '고린도전서', 15)],
-    );
-    expect(result.map(ReadingPlan.label), [
-      '출애굽기 11장',
-      '출애굽기 12:1-21',
-      '누가복음 14장',
-      '욥기 29장',
-      '고린도전서 15장',
-    ]);
+  group('맥체인 표', () {
+    final plan = ReadingPlan.parseMcheyneCsv(
+        File('assets/mcheyne_plan.csv').readAsStringSync());
+
+    test('365일 모두 네 본문이고 앱이 해석할 수 있다', () {
+      expect(plan.length, 365);
+      for (final texts in plan.values) {
+        expect(texts.length, 4);
+        for (final text in texts) {
+          expect(parse(text)?.label, text);
+        }
+      }
+    });
+
+    test('공식 표의 순서를 따른다', () {
+      expect(plan['01-01'], ['창세기 1장', '마태복음 1장', '에스라 1장', '사도행전 1장']);
+      expect(plan['02-28'],
+          ['출애굽기 11:1-12:21', '누가복음 14장', '욥기 29장', '고린도전서 15장']);
+      // 7월 14일부터 둘째가 사도행전·서신서, 넷째가 복음서·시편
+      expect(plan['07-14'],
+          ['여호수아 20-21장', '사도행전 1장', '예레미야 10장', '마태복음 24장']);
+      expect(plan['10-30'],
+          ['열왕기하 11-12장', '디모데후서 2장', '호세아 3-4장', '시편 119:121-144']);
+      expect(plan['12-31'],
+          ['역대하 36장', '요한계시록 22장', '말라기 4장', '요한복음 21장']);
+    });
+
+    test('연도가 붙은 날짜도 읽고, 빈 칸이 있는 날과 다른 시트는 무시한다', () {
+      expect(
+        ReadingPlan.parseMcheyneCsv('"날짜","본문1","본문2","본문3","본문4"\n'
+                '"2027. 1. 2","창 2","마 2","스 2","행 2"\n"01-03","창 3","","스 3","행 3"')
+            .keys,
+        ['01-02'],
+      );
+      expect(ReadingPlan.parseMcheyneCsv('"Date","Book"\n"2025-01-01","창"'),
+          isEmpty);
+    });
   });
 
   test('카카오톡 안내문', () {
-    final mcheyne = [
-      reading('창', '창세기', 1),
-      reading('마', '마태복음', 1),
-      reading('스', '에스라', 1),
-      reading('행', '사도행전', 1),
-    ];
+    const mcheyne = ['창세기 1장', '마태복음 1장', '에스라 1장', '사도행전 1장'];
     final date = DateTime(2027, 1, 1);
     expect(
       ReadingPlan.shareMessage(

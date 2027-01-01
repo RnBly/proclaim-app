@@ -3,13 +3,13 @@
 /// 읽기 계획 계산 로직 (화면·네트워크와 분리된 순수 함수)
 ///
 /// - 큐티인: "열왕기상 1:1-10" 같은 본문 표기를 읽어 BibleReading으로 변환
-/// - 맥체인: 구약/시편·복음서/신약 시트를 맥체인 순서로 합치기
+/// - 맥체인: 하루 네 본문이 순서대로 적힌 표 읽기
 /// - 카카오톡에 올릴 "오늘의 본문" 안내문 만들기
 
 import '../models/bible_book.dart';
 import '../models/bible_reading.dart';
 
-/// 큐티인 본문 한 건
+/// 본문 한 건 (한 칸에 적힌 표기 하나)
 class QtPassage {
   /// 화면과 안내문에 쓰는 표기 (예: "열왕기상 1:1-10")
   final String label;
@@ -39,6 +39,12 @@ class ReadingPlan {
     _aliases.forEach((alias, short) => map[alias] = map[short]!);
     return map;
   }();
+
+  /// 화면 표기는 시트에서 쓰는 이름을 따른다 (요한1서 → 요한일서)
+  static String _displayName(BibleBook book) => _aliases.entries
+      .firstWhere((e) => e.value == book.koreanShort,
+          orElse: () => MapEntry(book.koreanName, ''))
+      .key;
 
   /// 긴 이름부터 비교해야 "요한복음"이 "요"로 잘못 읽히지 않는다
   static final List<String> _bookNames = _booksByName.keys.toList()
@@ -182,7 +188,7 @@ class ReadingPlan {
             bookEng: book.englishShort,
             startChapter: from,
             endChapter: to,
-            fullName: book.koreanName,
+            fullName: _displayName(book),
             fullNameEng: book.englishName,
             verseRange: verses,
           );
@@ -202,7 +208,7 @@ class ReadingPlan {
       verseChapter = startVerse == null ? null : endChapter;
 
       final unit = startVerse == null ? _chapterUnit(book.koreanShort) : '';
-      labels.add('${namesBook ? '${book.koreanName} ' : ''}$range$unit');
+      labels.add('${namesBook ? '${_displayName(book)} ' : ''}$range$unit');
     }
 
     if (readings.isEmpty) return null;
@@ -211,24 +217,35 @@ class ReadingPlan {
 
   // ========== 맥체인 ==========
 
-  /// 하루치 네 본문을 맥체인 순서(가정 2 → 개인 2)로 합친다.
+  /// 맥체인 시트(CSV)를 "MM-dd" → 네 본문으로 변환. 칸 순서가 곧 읽는 순서다.
   ///
-  /// [old] 시트에는 첫째·셋째 본문이 이어서 들어 있고, 한 본문이 두 장에
-  /// 걸치는 날도 있어 책 이름이 바뀌는 곳에서 나눈다.
-  /// 예) 창1 · 마1 · 스1 · 행1
-  static List<BibleReading> mcheyneOrder({
-    required List<BibleReading> old,
-    required List<BibleReading> second,
-    required List<BibleReading> fourth,
-  }) {
-    var split = old.indexWhere((r) => r.book != old.first.book);
-    if (split < 0) split = old.isEmpty ? 0 : 1;
-    return [
-      ...old.take(split),
-      ...second,
-      ...old.skip(split),
-      ...fourth,
-    ];
+  /// 해마다 같은 표를 쓰므로 연도는 무시한다. 머리글이 다르면(탭이 없어 다른
+  /// 시트가 돌아온 경우) 빈 결과, 네 칸이 다 차지 않은 날은 건너뛴다.
+  static Map<String, List<String>> parseMcheyneCsv(String csv) {
+    final lines = csv
+        .replaceFirst('\uFEFF', '')
+        .split('\n')
+        .where((l) => l.trim().isNotEmpty)
+        .toList();
+    if (lines.isEmpty) return {};
+
+    final header = _splitCsvLine(lines.first);
+    final dateCol = header.indexOf('날짜');
+    final cols = [for (var i = 1; i <= 4; i++) header.indexOf('본문$i')];
+    if (dateCol < 0 || cols.contains(-1)) return {};
+
+    final result = <String, List<String>>{};
+    for (final line in lines.skip(1)) {
+      final row = _splitCsvLine(line);
+      if (row.length < header.length) continue;
+      final match = RegExp(r'^(?:\d{4}\D+)?(\d{1,2})\D+(\d{1,2})(?!\d)')
+          .firstMatch(row[dateCol]);
+      final texts = [for (final c in cols) row[c]];
+      if (match == null || texts.any((t) => t.isEmpty)) continue;
+      result['${match[1]!.padLeft(2, '0')}-${match[2]!.padLeft(2, '0')}'] =
+          texts;
+    }
+    return result;
   }
 
   // ========== 표기 ==========
@@ -241,31 +258,17 @@ class ReadingPlan {
 
   static String _chapterUnit(String book) => book == '시' ? '편' : '장';
 
-  /// "창세기 1장", "시편 11-12편", "출애굽기 12:1-21"
-  static String label(BibleReading r) {
-    final verses = (r.verseRange ?? '').replaceAll(' ', '');
-    if (verses.isNotEmpty) {
-      final ends = verses.split('-');
-      final short = ends.length == 2 && ends[0] == ends[1] ? ends[0] : verses;
-      return '${r.fullName} ${r.startChapter}:$short';
-    }
-    final chapters = r.startChapter == r.endChapter
-        ? '${r.startChapter}'
-        : '${r.startChapter}-${r.endChapter}';
-    return '${r.fullName} $chapters${_chapterUnit(r.book)}';
-  }
-
   /// 카카오톡에 올릴 안내문. 본문이 없는 항목은 통째로 뺀다.
   static String shareMessage({
     required DateTime date,
     required String? qtLabel,
-    required List<BibleReading> mcheyne,
+    required List<String> mcheyne,
   }) {
     final sections = [
       '📖 ${dateLabel(date)} 오늘의 말씀',
       if (qtLabel != null) '🌿 말씀 묵상 | 큐티인\n$qtLabel',
       if (mcheyne.isNotEmpty)
-        '📚 말씀 통독 | 맥체인\n${mcheyne.map((r) => '• ${label(r)}').join('\n')}',
+        '📚 말씀 통독 | 맥체인\n${mcheyne.map((text) => '• $text').join('\n')}',
       '👇오늘의 말씀읽기👇\n$shareLink',
     ];
     return sections.join('\n\n');

@@ -4,14 +4,14 @@
  * 성경 데이터 로딩 및 관리를 담당하는 핵심 서비스
  * 
  * 주요 역할:
- * 1. 맥체인 성경읽기표 로딩 (Google Sheets → Excel 백업)
+ * 1. 큐티인·맥체인 본문표 로딩 (Google Sheets 'QTin'·'MCheyne' 탭, 앱에 포함된 CSV가 백업)
  * 2. 성경 본문 로딩 (GitHub JSON → Assets 백업)
  * 3. 날짜별 읽기 계획 조회
  * 4. 성경 본문 조회 (한글/영어/비교)
  * 5. 선택된 구절 포맷팅 (복사 기능용)
  * 
  * 데이터 소스 우선순위:
- * - 읽기 계획: Google Sheets (1순위) → Excel Assets (2순위)
+ * - 읽기 계획: Google Sheets (1순위) → CSV Assets (2순위)
  * - 성경 본문: GitHub Raw (1순위) → Assets (2순위)
  * 
  * 캐싱: GitHub JSON 파일은 24시간 캐시
@@ -24,8 +24,6 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/services.dart';
-import 'package:excel/excel.dart';
-import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 // import 'package:csv/csv.dart';  ← 이 줄 삭제!
@@ -40,13 +38,14 @@ class BibleService {
 
   Map<String, dynamic>? _bibleData;
   Map<String, dynamic>? _bibleEsvData;
-  List<BibleReading>? _oldTestamentData;
-  List<BibleReading>? _psalmsData;
-  List<BibleReading>? _newTestamentData;
-  
   // 큐티인 본문 (yyyy-MM-dd → "열왕기상 1:1-10")
   static const String _qtSheet = 'QTin';
   final Map<String, String> _qtPlan = {};
+
+  // 맥체인 네 본문 (MM-dd → 읽는 순서대로 네 칸)
+  static const String _mcheyneSheet = 'MCheyne';
+  Map<String, List<String>> _mcheyneBundled = {};
+  Map<String, List<String>> _mcheyneSheetPlan = {};
 
   // 한 달 통독 데이터
   List<BibleReading>? _monthlyReadingData;
@@ -55,16 +54,7 @@ class BibleService {
   Future<void> initialize() async {
     print('🚀 Initializing Bible Service...');
 
-    final qtPlanLoading = _loadQtPlan();
-
-    try {
-      await _loadReadingPlanFromGoogleSheets();
-      print('✅ Loaded reading plan from Google Sheets');
-    } catch (e) {
-      print('⚠️ Google Sheets failed: $e');
-      print('📦 Using local Excel...');
-      await _loadExcelFromAssets();
-    }
+    final plansLoading = Future.wait([_loadQtPlan(), _loadMcheynePlan()]);
 
     try {
       await _loadBibleFromGitHub();
@@ -75,7 +65,7 @@ class BibleService {
       await _loadBibleFromAssets();
     }
 
-    await qtPlanLoading;
+    await plansLoading;
   }
 
   // ===== 큐티인 본문 =====
@@ -103,38 +93,53 @@ class BibleService {
   QtPassage? getQtPassage(DateTime date) {
     final key = ReadingPlan.dateKey(date);
     final text = _qtPlan[key];
-    if (text == null) return null;
+    return text == null ? null : _parsePassage(text, key);
+  }
 
+  QtPassage? _parsePassage(String text, String date) {
     final passage = ReadingPlan.parsePassage(
       text,
-      date: key,
+      date: date,
       lastVerse: (book, chapter) {
         final verses = getVerses(book, chapter, chapter);
         return verses.isEmpty ? 1 : verses.last.verseNumber;
       },
     );
-    if (passage == null) print('⚠️ QT 본문 표기를 해석할 수 없음: $key "$text"');
+    if (passage == null) print('⚠️ 본문 표기를 해석할 수 없음: $date "$text"');
     return passage;
   }
 
-  // ===== Google Sheets에서 직접 읽기 =====
+  // ===== 맥체인 본문 =====
 
-  Future<void> _loadReadingPlanFromGoogleSheets() async {
-    print('📊 Loading from Google Sheets...');
+  /// 앱에 포함된 공식 맥체인표와 구글 시트 'MCheyne' 탭을 함께 읽는다.
+  Future<void> _loadMcheynePlan() async {
+    try {
+      _mcheyneBundled = ReadingPlan.parseMcheyneCsv(
+          await rootBundle.loadString('assets/mcheyne_plan.csv'));
+    } catch (e) {
+      print('⚠️ Bundled McCheyne plan failed: $e');
+    }
+    try {
+      final csv = await _fetchSheetAsCsv('$_mcheyneSheet&headers=1');
+      _mcheyneSheetPlan = ReadingPlan.parseMcheyneCsv(csv);
+    } catch (e) {
+      print('⚠️ McCheyne sheet failed: $e');
+    }
+    print('  ✓ McCheyne plan: ${_mcheyneSheetPlan.length} entries');
+  }
 
-    final results = await Future.wait([
-      _fetchSheetAsCsv(Secrets.OLD_TESTAMENT_SHEET),
-      _fetchSheetAsCsv(Secrets.PSALMS_SHEET),
-      _fetchSheetAsCsv(Secrets.NEW_TESTAMENT_SHEET),
-    ]);
-
-    _oldTestamentData = _parseCsvData(results[0]);
-    _psalmsData = _parseCsvData(results[1]);
-    _newTestamentData = _parseCsvData(results[2]);
-
-    print('  ✓ Old Testament: ${_oldTestamentData?.length ?? 0} entries');
-    print('  ✓ Psalms: ${_psalmsData?.length ?? 0} entries');
-    print('  ✓ New Testament: ${_newTestamentData?.length ?? 0} entries');
+  /// 해당 날짜의 맥체인 네 본문 (읽는 순서대로).
+  /// 시트에 그날이 없거나 해석할 수 없는 칸이 있으면 앱에 포함된 표를 쓴다.
+  List<QtPassage> getMcheynePassages(DateTime date) {
+    final key = ReadingPlan.dateKey(date);
+    for (final plan in [_mcheyneSheetPlan, _mcheyneBundled]) {
+      final texts = plan[key.substring(5)];
+      if (texts == null) continue;
+      final passages =
+          texts.map((t) => _parsePassage(t, key)).whereType<QtPassage>().toList();
+      if (passages.length == texts.length) return passages;
+    }
+    return [];
   }
 
   // ===== 한 달 통독 데이터 로드 =====
@@ -363,16 +368,6 @@ class BibleService {
 
   // ===== Assets에서 로드 (백업) =====
 
-  Future<void> _loadExcelFromAssets() async {
-    final ByteData data = await rootBundle.load('assets/Proclaim.xlsx');
-    final bytes = data.buffer.asUint8List();
-    final excel = Excel.decodeBytes(bytes);
-
-    _oldTestamentData = _parseSheet(excel, 'Old Testament');
-    _psalmsData = _parseSheet(excel, 'Psalms');
-    _newTestamentData = _parseSheet(excel, 'New Testament');
-  }
-
   Future<void> _loadBibleFromAssets() async {
     final bibleJson = await rootBundle.loadString('assets/bible.json');
     _bibleData = json.decode(bibleJson);
@@ -400,166 +395,13 @@ class BibleService {
     });
   }
 
-  List<BibleReading> _parseSheet(Excel excel, String sheetName) {
-    final sheet = excel.tables[sheetName];
-    if (sheet == null) return [];
-
-    final List<BibleReading> readings = [];
-
-    for (int i = 1; i < sheet.maxRows; i++) {
-      final row = sheet.row(i);
-      if (row.isEmpty) continue;
-
-      try {
-        final map = {
-          'Date': row[0]?.value.toString() ?? '',
-          'Book': row[1]?.value.toString() ?? '',
-          'Book(ENG)': row[2]?.value.toString() ?? '',
-          'Start Chapter': int.tryParse(row[3]?.value.toString() ?? '0') ?? 0,
-          'End Chapter': int.tryParse(row[4]?.value.toString() ?? '0') ?? 0,
-          'Full Name': row[5]?.value.toString() ?? '',
-          'Full Name(ENG)': row[6]?.value.toString() ?? '',
-          'Verse': row[7]?.value.toString(),
-        };
-        readings.add(BibleReading.fromMap(map));
-      } catch (e) {
-        print('Error parsing row $i: $e');
-      }
-    }
-
-    return readings;
-  }
-
-  BibleReading? getTodayReading(String sheetType) {
-    final now = DateTime.now();
-    print('📖 getTodayReading called: date=${now.year}-${now.month}-${now.day}, sheetType=$sheetType');
-    final reading = getReadingForDate(now, sheetType);
-    if (reading != null) {
-      print('   ✓ Found reading: ${reading.book}(${reading.bookEng}) ${reading.startChapter}-${reading.endChapter}');
-    } else {
-      print('   ❌ No reading found!');
-    }
-    return reading;
-  }
-
-  BibleReading? getReadingForDate(DateTime date, String sheetType) {
-    final monthDay = DateFormat('MM-dd').format(date);
-    final fullDate = DateFormat('yyyy-MM-dd').format(date);
-
-    List<BibleReading>? data;
-    switch (sheetType) {
-      case 'old':
-        data = _oldTestamentData;
-        break;
-      case 'psalms':
-        data = _psalmsData;
-        break;
-      case 'new':
-        data = _newTestamentData;
-        break;
-    }
-
-    if (data == null || data.isEmpty) {
-      print('⚠️ No data available for sheet type: $sheetType');
-      return null;
-    }
-
-    // 디버그: 처음 5개와 마지막 5개 날짜 출력
-    print('🔍 Searching for date: $fullDate (MM-dd: $monthDay) in $sheetType');
-    print('   First 5 dates: ${data.take(5).map((r) => r.date).join(", ")}');
-    if (data.length > 5) {
-      print('   Last 5 dates: ${data.skip(data.length - 5).map((r) => r.date).join(", ")}');
-    }
-
-    // 여러 형식으로 날짜 매칭 시도
-    BibleReading? result;
-    
-    // 1. 정확한 전체 날짜 매칭
-    result = data.cast<BibleReading?>().firstWhere(
-      (reading) => reading?.date == fullDate,
-      orElse: () => null,
-    );
-    
-    if (result != null) {
-      print('✓ Found exact match: ${result.date}');
-      return result;
-    }
-
-    // 2. MM-dd 형식 contains 매칭
-    result = data.cast<BibleReading?>().firstWhere(
-      (reading) => reading?.date.contains(monthDay) ?? false,
-      orElse: () => null,
-    );
-    
-    if (result != null) {
-      print('✓ Found contains match: ${result.date}');
-      return result;
-    }
-
-    // 3. 날짜 파싱 후 비교
-    for (var reading in data) {
-      try {
-        // 다양한 형식 시도
-        DateTime? readingDate;
-        
-        // "yyyy-MM-dd" 형식
-        if (reading.date.contains('-')) {
-          final parts = reading.date.split(' ')[0]; // 시간 부분 제거
-          readingDate = DateTime.tryParse(parts);
-        }
-        // "MM.dd" 형식
-        else if (reading.date.contains('.')) {
-          final parts = reading.date.split('.');
-          if (parts.length >= 2) {
-            final month = int.tryParse(parts[0]);
-            final day = int.tryParse(parts[1]);
-            if (month != null && day != null) {
-              readingDate = DateTime(date.year, month, day);
-            }
-          }
-        }
-
-        if (readingDate != null && 
-            readingDate.year == date.year &&
-            readingDate.month == date.month &&
-            readingDate.day == date.day) {
-          print('✓ Found parsed match: ${reading.date}');
-          return reading;
-        }
-      } catch (e) {
-        // 파싱 실패는 무시하고 계속
-      }
-    }
-
-    print('❌ No match found! Returning first item as fallback');
-    return data.first;
-  }
-
   // 특정 날짜의 모든 읽기 자료를 반환 (같은 날짜에 여러 책이 있을 수 있음)
   List<BibleReading> getAllReadingsForDate(DateTime date, String sheetType) {
-    final monthDay = DateFormat('MM-dd').format(date);
-    final fullDate = DateFormat('yyyy-MM-dd').format(date);
-
-    List<BibleReading>? data;
     switch (sheetType) {
-      case 'old':
-        data = _oldTestamentData;
-        break;
-      case 'psalms':
-        data = _psalmsData;
-        break;
-      case 'new':
-        data = _newTestamentData;
-        break;
       case 'qtin':
         return getQtPassage(date)?.readings ?? [];
       case 'mcheyne':
-        // 기존 세 시트가 곧 맥체인표이므로 순서만 맞춰 합친다
-        return ReadingPlan.mcheyneOrder(
-          old: getAllReadingsForDate(date, 'old'),
-          second: getAllReadingsForDate(date, 'psalms'),
-          fourth: getAllReadingsForDate(date, 'new'),
-        );
+        return [for (final p in getMcheynePassages(date)) ...p.readings];
       case 'monthly':
         // 한 달 통독의 경우 날짜의 일(day)을 기준으로 가져오기
         return getAllMonthlyReadings(date);
@@ -567,76 +409,7 @@ class BibleService {
         // 한 달 통독 시편의 경우 날짜의 일(day)을 기준으로 가져오기
         return getAllMonthlyPsalms(date);
     }
-
-    if (data == null || data.isEmpty) {
-      print('⚠️ No data available for sheet type: $sheetType');
-      return [];
-    }
-
-    final List<BibleReading> results = [];
-
-    // 여러 형식으로 날짜 매칭 시도 - 모든 매칭 항목 수집
-    
-    // 1. 정확한 전체 날짜 매칭
-    for (var reading in data) {
-      if (reading.date == fullDate) {
-        results.add(reading);
-      }
-    }
-    
-    if (results.isNotEmpty) {
-      print('✓ Found ${results.length} exact matches for $fullDate');
-      return results;
-    }
-
-    // 2. MM-dd 형식 contains 매칭
-    for (var reading in data) {
-      if (reading.date.contains(monthDay)) {
-        results.add(reading);
-      }
-    }
-    
-    if (results.isNotEmpty) {
-      print('✓ Found ${results.length} contains matches for $monthDay');
-      return results;
-    }
-
-    // 3. 날짜 파싱 후 비교
-    for (var reading in data) {
-      try {
-        DateTime? readingDate;
-        
-        if (reading.date.contains('-')) {
-          final parts = reading.date.split(' ')[0];
-          readingDate = DateTime.tryParse(parts);
-        } else if (reading.date.contains('.')) {
-          final parts = reading.date.split('.');
-          if (parts.length >= 2) {
-            final month = int.tryParse(parts[0]);
-            final day = int.tryParse(parts[1]);
-            if (month != null && day != null) {
-              readingDate = DateTime(date.year, month, day);
-            }
-          }
-        }
-
-        if (readingDate != null && 
-            readingDate.year == date.year &&
-            readingDate.month == date.month &&
-            readingDate.day == date.day) {
-          results.add(reading);
-        }
-      } catch (e) {
-        // 파싱 실패는 무시하고 계속
-      }
-    }
-
-    if (results.isNotEmpty) {
-      print('✓ Found ${results.length} parsed matches');
-      return results;
-    }
-
-    print('❌ No matches found! Returning empty list');
+    print('⚠️ No data available for sheet type: $sheetType');
     return [];
   }
 
