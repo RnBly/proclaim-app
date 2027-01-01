@@ -46,3 +46,10 @@ flutter:
     - assets/qtin_plan.csv
     - assets/mcheyne_plan.csv
     - assets/images/shofar_logo.png
+    - assets/images/google_g.png
+  fonts:
+    # 구글 로그인 버튼 지정 글꼴 ("Google" 글자만 포함, OFL 라이선스)
+    - family: GoogleSans
+      fonts:
+        - asset: assets/fonts/GoogleSans-Medium-subset.ttf
+          weight: 500

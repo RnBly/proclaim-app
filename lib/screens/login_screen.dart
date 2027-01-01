@@ -32,6 +32,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../config/app_colors.dart';
+import '../widgets/social_login_button.dart';
 
 /**
  * LoginScreen 위젯
@@ -208,64 +209,12 @@ class _LoginScreenState extends State<LoginScreen> {
                         )
                             : Column(
                           children: [
-                            // ========== Google 로그인 버튼 ==========
-                            SizedBox(
-                              width: double.infinity,
-                              child: ElevatedButton(
-                                onPressed: _handleGoogleSignIn,
-                                style: ElevatedButton.styleFrom(
-                                  foregroundColor: Colors.black87,
-                                  backgroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 24,
-                                    vertical: 16,
-                                  ),
-                                  elevation: 0,
-                                  side: BorderSide(
-                                    color: Colors.grey.shade300,
-                                    width: 1,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                child: const Text(
-                                  'Google로 로그인',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
+                            SocialLoginButton.google(
+                              onPressed: _handleGoogleSignIn,
                             ),
-
                             const SizedBox(height: 12),
-
-                            // ========== Kakao 로그인 버튼 ==========
-                            SizedBox(
-                              width: double.infinity,
-                              child: ElevatedButton(
-                                onPressed: _handleKakaoSignIn,
-                                style: ElevatedButton.styleFrom(
-                                  foregroundColor: Colors.black87,
-                                  backgroundColor: const Color(0xFFFEE500), // 카카오 공식 노란색
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 24,
-                                    vertical: 16,
-                                  ),
-                                  elevation: 0,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                child: const Text(
-                                  '카카오로 로그인',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
+                            SocialLoginButton.kakao(
+                              onPressed: _handleKakaoSignIn,
                             ),
                           ],
                         ),

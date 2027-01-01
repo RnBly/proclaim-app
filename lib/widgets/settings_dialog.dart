@@ -139,6 +139,19 @@ class _SettingsDialogState extends State<SettingsDialog> {
     );
   }
 
+  static const _buttonText =
+      TextStyle(fontSize: 16, fontWeight: FontWeight.w600);
+  static const _buttonPadding =
+      EdgeInsets.symmetric(horizontal: 8, vertical: 16);
+  static final _buttonShape =
+      RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
+
+  /// 좁은 화면에서도 두 줄로 꺾이지 않는 버튼 글자
+  Widget _buttonLabel(String text) => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(text, maxLines: 1, style: _buttonText),
+      );
+
   @override
   Widget build(BuildContext context) {
     return Dialog(
@@ -323,76 +336,58 @@ class _SettingsDialogState extends State<SettingsDialog> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 24),
-
-                    // 저장 버튼
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: _saveSettings,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.blue,
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        child: const Text(
-                          '저장',
-                          style: TextStyle(
-                            fontSize: 16,
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    // 로그인/로그아웃 버튼
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: _authService.isLoggedIn
-                          ? OutlinedButton(
-                        onPressed: _handleLogout,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.red,
-                          side: const BorderSide(color: Colors.red),
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        child: const Text(
-                          '로그아웃',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      )
-                          : ElevatedButton(
-                        onPressed: _handleLogin,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF828282),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        child: const Text(
-                          '로그인',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-               
                   ],
                 ),
+              ),
+            ),
+
+            // 저장·로그아웃 (고정): 스크롤하지 않아도 항상 보인다
+            Container(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: Colors.grey.shade300)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: _authService.isLoggedIn
+                        ? OutlinedButton(
+                            onPressed: _handleLogout,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.red,
+                              side: const BorderSide(color: Colors.red),
+                              padding: _buttonPadding,
+                              shape: _buttonShape,
+                            ),
+                            child: _buttonLabel('로그아웃'),
+                          )
+                        : ElevatedButton(
+                            onPressed: _handleLogin,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF828282),
+                              foregroundColor: Colors.white,
+                              padding: _buttonPadding,
+                              shape: _buttonShape,
+                            ),
+                            child: _buttonLabel('로그인'),
+                          ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 3,
+                    child: ElevatedButton(
+                      onPressed: _saveSettings,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.blue,
+                        foregroundColor: Colors.white,
+                        padding: _buttonPadding,
+                        shape: _buttonShape,
+                      ),
+                      child: _buttonLabel('저장'),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

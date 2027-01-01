@@ -8,7 +8,7 @@
 
 **매일의 말씀 읽기와 묵상을 돕는 성경 앱**
 
-[🌐 라이브 데모](https://rnbly.github.io/proclaim-app/) | [📖 문서](#기능) | [🚀 시작하기](#시작하기)
+[🌐 라이브 데모](https://rnbly.github.io/proclaim-app/) | [📖 문서](#-주요-기능) | [🚀 시작하기](#-시작하기)
 
 </div>
 
@@ -20,45 +20,51 @@ Proclaim은 성경읽기표를 기반으로 한 체계적인 성경 읽기와 �
 
 ### ✨ 주요 특징
 
-- 📅 **성경읽기표**: 1년 1독 계획에 따른 체계적인 성경 읽기
-- 📖 **3단 구성**: 시편 → 구약 → 신약 순서로 매일의 말씀 제공
-- 🌙 **한 달 통독**: 매월 시편과 구약·신약 통독 지원
-- 🌐 **다국어 지원**: 한글 개역개정 + ESV 영문 번역
+- 📖 **말씀 묵상**: 큐티인 본문을 날짜에 맞춰 표시
+- 📅 **말씀 통독**: 맥체인 성경읽기표의 하루 네 본문을 한 페이지에서 이어 읽기
+- 💬 **오늘의 본문 공유**: 카카오톡에 붙여넣을 본문 안내를 한 번에 복사
+- 🌙 **한 달 통독**: 30일 시편·구약·신약 통독과 진도 표시
+- 🌐 **다국어 지원**: 한글 개역개정, 영문 ESV, 역본 대조
 - ✍️ **묵상 기록**: 구절별 하이라이트 및 개인 묵상 작성
-- 📱 **PWA 지원**: 모바일 홈 화면 추가 가능
-- 🔐 **소셜 로그인**: Google, Kakao 로그인 지원
+- 📱 **홈 화면 추가**: 휴대폰 홈 화면에 앱 아이콘으로 추가 가능
+- 🔐 **소셜 로그인**: Google, 카카오 로그인 지원
 
 ---
 
 ## 🎯 주요 기능
 
 ### 1. 📖 일일 성경 읽기
-- 오늘 날짜의 읽기 계획 자동 표시
-- 시편 → 구약 → 신약 순서의 3단 구성
-- 좌우 스와이프로 간편한 페이지 전환
-- 구절 선택 및 복사 기능
+- 오늘 날짜의 본문을 자동으로 표시하고, 다른 날짜도 선택 가능
+- 1페이지 **말씀 묵상(큐티인)**, 2페이지 **말씀 통독(맥체인)**
+- 위쪽 탭을 누르거나 좌우로 밀어 페이지 전환
+- 맥체인은 읽기표 순서대로 네 본문을 이어서 표시
+- 본문 이름과 구절은 선택한 역본에 맞춰 표시
+- 구절 선택 및 복사
 
-### 2. 🌙 한 달 통독
-- 매월 1일~30일 통독 계획
+### 2. 💬 오늘의 본문 공유
+홈 화면의 **복사** 버튼을 누르면 `[1월 1일 (금) 오늘의 말씀]`으로 시작하는 안내문이 복사됩니다.
+큐티인·맥체인 본문 목록과 사이트 주소가 함께 들어갑니다.
+
+### 3. 🌙 한 달 통독
+- 1일~30일 통독 계획
 - 시편 / 구·신약 페이지 분리
-- 진도에 맞춘 체계적인 읽기
+- 읽은 진도를 퍼센트와 달력으로 확인
 
-### 3. 📚 성경 본문 모드
+### 4. 📚 성경 본문 모드
 - 창세기 1장부터 시작
 - 장별 전체 본문 읽기
-- 책/장 자유 선택 네비게이션
-- 좌우 스와이프 장 이동
+- 책/장 자유 선택
+- 좌우 스와이프로 장 이동
 
-### 4. ✍️ 묵상 기능
+### 5. ✍️ 묵상 기능
 - 구절별 색상 하이라이트 (5가지 색상)
-- 개인 묵상 기록 및 관리
+- 개인 묵상 기록, 수정 및 삭제
 - 하이라이트된 구절 길게 눌러 묵상 확인
-- 묵상 수정 및 삭제
 
-### 5. ⚙️ 사용자 설정
-- 한글/영문/대조 번역 전환
-- 제목/본문 글씨 크기 조절
-- 설정 자동 저장
+### 6. ⚙️ 사용자 설정
+- 한글/영문/대조 역본 전환
+- 책 이름/본문 글씨 크기 조절
+- **저장**과 **로그아웃** 버튼은 창 아래에 고정되어 항상 보임
 
 ---
 
@@ -66,13 +72,12 @@ Proclaim은 성경읽기표를 기반으로 한 체계적인 성경 읽기와 �
 
 ### Frontend
 - **Flutter Web** - UI 프레임워크
-- **Provider** - 상태 관리
 - **SharedPreferences** - 로컬 설정 저장
 
 ### Backend & Data
 - **Firebase Authentication** - 사용자 인증
 - **Cloud Firestore** - 묵상 데이터 저장
-- **Google Sheets API** - 읽기 계획 데이터
+- **Google Sheets** - 읽기 계획 데이터 (공개 시트를 CSV로 읽음, API 키 불필요)
 - **GitHub Pages** - 정적 호스팅
 
 ### Development
@@ -88,24 +93,30 @@ proclaim-app/
 ├── lib/
 │   ├── main.dart                 # 앱 진입점
 │   ├── screens/                  # 화면
-│   │   ├── home_screen.dart      # 메인 화면 (일일 읽기)
+│   │   ├── home_screen.dart      # 메인 화면 (큐티인·맥체인)
 │   │   ├── monthly_reading_screen.dart  # 한 달 통독
 │   │   ├── bible_reader_screen.dart     # 성경 본문 모드
 │   │   └── login_screen.dart     # 로그인 화면
 │   ├── widgets/                  # 재사용 위젯
 │   │   ├── bible_page.dart       # 성경 본문 페이지 표시
-│   │   ├── bible_selection_dialog.dart  # 성경 책/장/절 선택 다이얼로그
-│   │   ├── color_selection_dialog.dart  # 묵상 하이라이트 색상 선택
+│   │   ├── reading_tab_bar.dart  # 말씀 묵상 / 말씀 통독 탭
+│   │   ├── social_login_button.dart     # 카카오·구글 공식 규정 로그인 버튼
+│   │   ├── settings_dialog.dart  # 설정 (글씨 크기/역본/로그아웃)
+│   │   ├── reading_mode_dialog.dart     # 읽기 모드 선택 (성경 본문/한 달 통독)
+│   │   ├── reading_calendar_dialog.dart # 한 달 통독 진도 달력
+│   │   ├── date_picker_dialog.dart      # 날짜 선택
+│   │   ├── bible_selection_dialog.dart  # 성경 책/장 선택
+│   │   ├── translation_dialog.dart      # 역본 선택
 │   │   ├── copy_dialog.dart      # 구절 복사 형식 선택 (한글/영문/대조)
-│   │   ├── date_picker_dialog.dart      # 날짜 선택 다이얼로그
-│   │   ├── meditation_view_dialog.dart  # 묵상 내용 조회 다이얼로그
-│   │   ├── meditation_writing_dialog.dart  # 묵상 작성 다이얼로그
-│   │   ├── reading_mode_dialog.dart     # 읽기 모드 선택 (일일/한달)
-│   │   ├── settings_dialog.dart  # 설정 다이얼로그 (글꼴/역본)
-│   │   ├── translation_dialog.dart      # 역본 선택 다이얼로그
-│   │   └── verse_selection_dialog.dart  # 묵상할 구절 선택 다이얼로그
+│   │   ├── verse_selection_dialog.dart  # 묵상할 구절 선택
+│   │   ├── color_selection_dialog.dart  # 하이라이트 색상 선택
+│   │   ├── highlight_options_dialog.dart   # 하이라이트한 구절 메뉴
+│   │   ├── meditation_action_buttons.dart  # 묵상 작업 버튼
+│   │   ├── meditation_writing_dialog.dart  # 묵상 작성
+│   │   └── meditation_view_dialog.dart     # 묵상 조회
 │   ├── services/                 # 비즈니스 로직
-│   │   ├── bible_service.dart    # 성경 데이터 관리
+│   │   ├── bible_service.dart    # 성경 본문·읽기표 불러오기
+│   │   ├── reading_plan.dart     # 본문 표기 해석, 본문 안내문 작성
 │   │   ├── auth_service.dart     # 인증 관리
 │   │   ├── meditation_service.dart  # 묵상 관리
 │   │   └── preferences_service.dart # 설정 관리
@@ -114,14 +125,24 @@ proclaim-app/
 │   │   ├── bible_reading.dart
 │   │   └── meditation.dart
 │   └── config/                   # 설정 파일
-│       └── secrets.dart          # API 키 (Git 제외)
+│       ├── app_colors.dart       # 로그인·시작 화면 색상
+│       ├── meditation_colors.dart   # 하이라이트 색상
+│       ├── firebase_config.dart  # Firebase 웹 앱 설정
+│       ├── kakao_config.dart     # 카카오 앱 설정
+│       └── secrets.dart          # 시트 ID·주소 (Git 제외, 배포 때 자동 생성)
 ├── assets/                       # 리소스
-│   ├── bible_kor.json            # 한글 성경
-│   ├── bible_esv.json            # ESV 영문 성경
-│   └── icons/                    # 앱 아이콘
+│   ├── bible.json                # 한글 성경 (개역개정)
+│   ├── bible_esv.json            # 영문 성경 (ESV)
+│   ├── qtin_plan.csv             # 큐티인 본문 (시트를 못 읽을 때 사용)
+│   ├── mcheyne_plan.csv          # 맥체인 읽기표 (시트를 못 읽을 때 사용)
+│   ├── fonts/                    # 구글 로그인 버튼 글꼴
+│   └── images/                   # 앱 로고, 구글 로고
+├── test/
+│   └── reading_plan_test.dart    # 읽기표·안내문 테스트
 ├── web/                          # 웹 설정
 │   ├── index.html
-│   └── manifest.json             # PWA 설정
+│   ├── icons/                    # 앱 아이콘
+│   └── manifest.json             # 홈 화면 추가 설정
 └── .github/
     └── workflows/
         └── deploy.yml            # 자동 배포 설정
@@ -137,7 +158,7 @@ proclaim-app/
 - Dart SDK
 - Android Studio / VS Code
 - Firebase 프로젝트
-- Google Cloud Console 프로젝트
+- 카카오 개발자 앱
 
 ### 🔧 설치 및 실행
 
@@ -157,23 +178,19 @@ flutter pub get
 `lib/config/secrets.dart` 파일 생성:
 ```dart
 class Secrets {
-  // Firebase
-  static const String firebaseApiKey = 'YOUR_FIREBASE_API_KEY';
-  static const String firebaseAppId = 'YOUR_FIREBASE_APP_ID';
-  static const String firebaseMessagingSenderId = 'YOUR_SENDER_ID';
-  static const String firebaseProjectId = 'YOUR_PROJECT_ID';
-  static const String firebaseAuthDomain = 'YOUR_AUTH_DOMAIN';
-  static const String firebaseStorageBucket = 'YOUR_STORAGE_BUCKET';
-  
-  // Google Sheets
-  static const String oldTestamentSheetId = 'YOUR_OT_SHEET_ID';
-  static const String psalmsSheetId = 'YOUR_PSALMS_SHEET_ID';
-  static const String newTestamentSheetId = 'YOUR_NT_SHEET_ID';
-  
-  // OAuth
-  static const String googleClientId = 'YOUR_GOOGLE_CLIENT_ID';
-  static const String kakaoJsKey = 'YOUR_KAKAO_JS_KEY';
-  static const String kakaoNativeAppKey = 'YOUR_KAKAO_NATIVE_KEY';
+  static const String SPREADSHEET_ID = 'YOUR_SPREADSHEET_ID';
+
+  static const String MONTHLY_READING_SHEET = '1month';
+  static const String MONTHLY_PSALMS_SHEET = '1month_ps';
+
+  static const String BIBLE_JSON_URL =
+      'https://raw.githubusercontent.com/RnBly/proclaim-app/main/assets/bible.json';
+  static const String BIBLE_ESV_JSON_URL =
+      'https://raw.githubusercontent.com/RnBly/proclaim-app/main/assets/bible_esv.json';
+
+  static String getSheetCsvUrl(String sheetName) {
+    return 'https://docs.google.com/spreadsheets/d/$SPREADSHEET_ID/gviz/tq?tqx=out:csv&sheet=$sheetName';
+  }
 }
 ```
 
@@ -184,54 +201,80 @@ flutter run -d chrome
 
 5. **빌드**
 ```bash
-flutter build web --release
+flutter build web --release --base-href "/proclaim-app/"
+```
+
+6. **테스트**
+```bash
+flutter test test/reading_plan_test.dart
 ```
 
 ---
 
-## 🔑 환경 변수 설정
+## 🔑 외부 서비스 설정
 
 ### Firebase 설정
 1. [Firebase Console](https://console.firebase.google.com/)에서 프로젝트 생성
-2. Authentication 활성화 (Google, Email/Password)
+2. Authentication 활성화 (Google, 익명)
+   - 카카오 로그인은 Firebase 익명 인증을 함께 사용합니다.
 3. Firestore Database 생성
-4. 웹 앱 등록 후 구성 정보 복사
+4. 웹 앱 등록 후 구성 정보를 `lib/config/firebase_config.dart`에 입력
+5. Authentication → Settings → 승인된 도메인에 배포 도메인 추가
 
-### Google Sheets API(비활성화)
-1. [Google Cloud Console](https://console.cloud.google.com/) 프로젝트 생성
-2. Google Sheets API 활성화
-3. 읽기표 스프레드시트 생성 및 공유
-4. 스프레드시트 ID 복사
+### Google Sheets
+1. 스프레드시트에 `QTin`, `MCheyne`, `1month`, `1month_ps` 탭 생성
+2. 공유 설정을 "링크가 있는 모든 사용자"로 변경
+3. 스프레드시트 ID를 `secrets.dart`에 입력
 
 ### Kakao 로그인
 1. [Kakao Developers](https://developers.kakao.com/)에서 앱 생성
 2. JavaScript 키 발급
 3. 플랫폼 설정에 웹 사이트 도메인 등록
+4. 키를 `lib/config/kakao_config.dart`에 입력
+
+### 로그인 버튼 디자인
+버튼의 색, 로고, 문구는 각 회사 규정을 따릅니다. 바꾸기 전에 먼저 확인하세요.
+- [카카오 로그인 디자인 가이드](https://developers.kakao.com/docs/latest/ko/kakaologin/design-guide)
+- [Google 로그인 브랜드 가이드라인](https://developers.google.com/identity/branding-guidelines)
 
 ---
 
 ## 📊 데이터 구조
 
 ### Google Sheets (읽기 계획)
+
+앱은 탭 이름으로 시트를 읽으므로 **탭 이름을 바꾸면 안 됩니다.** 시트를 고치면 다시 배포하지 않아도 앱에 반영됩니다.
+
+| 탭 | 내용 | 형식 |
+|---|---|---|
+| `QTin` | 큐티인 본문 | `날짜, 본문` |
+| `MCheyne` | 맥체인 읽기표 | `날짜, 본문1, 본문2, 본문3, 본문4` |
+| `1month` | 한 달 통독 (구약·신약) | |
+| `1month_ps` | 한 달 통독 (시편) | |
+
 ```
-날짜 | 책 | 시작장 | 끝장 | 구절범위
-1/1  | 창 | 1      | 2    | 
-1/2  | 창 | 3      | 4    | 
-...
+QTin
+2027-01-01 | 열왕기상 1:1-10
+
+MCheyne
+01-01 | 창세기 1장 | 마태복음 1장 | 에스라 1장 | 사도행전 1장
 ```
+
+큐티인 본문은 `QTin` 탭에 날짜와 본문을 직접 입력합니다.
 
 ### Firestore (묵상 데이터)
 ```javascript
-meditations/{meditationId}
+users/{userId}/meditations/{meditationId}
 {
+  id: string,
   userId: string,
   verses: [
     { book: string, chapter: number, verse: number, text: string }
   ],
   content: string,
-  highlightColor: string,
-  createdAt: timestamp,
-  updatedAt: timestamp
+  highlightColor: string,  // yellow, blue, red, green, orange
+  createdAt: string,       // ISO 8601
+  updatedAt: string        // ISO 8601
 }
 ```
 
@@ -241,38 +284,16 @@ meditations/{meditationId}
 
 ### GitHub Pages 자동 배포
 
-1. **Repository Secrets 설정**
-```
-Settings → Secrets and variables → Actions → New repository secret
-```
+`main` 브랜치에 올리면 바로 실제 사이트에 배포됩니다.
 
-필요한 Secrets:
-- `FIREBASE_API_KEY`
-- `FIREBASE_APP_ID`
-- `FIREBASE_MESSAGING_SENDER_ID`
-- `FIREBASE_PROJECT_ID`
-- `FIREBASE_AUTH_DOMAIN`
-- `FIREBASE_STORAGE_BUCKET`
-- `OLD_TESTAMENT_SHEET_ID`
-- `PSALMS_SHEET_ID`
-- `NEW_TESTAMENT_SHEET_ID`
-- `GOOGLE_CLIENT_ID`
-- `KAKAO_JS_KEY`
-- `KAKAO_NATIVE_APP_KEY`
-
-2. **GitHub Actions 권한 설정**
-```
-Settings → Actions → General → Workflow permissions
-✅ Read and write permissions
-✅ Allow GitHub Actions to create and approve pull requests
-```
-
-3. **배포**
 ```bash
 git push origin main
 ```
 
-GitHub Actions가 자동으로 빌드 및 배포를 진행합니다.
+GitHub Actions가 `secrets.dart`를 만들고 빌드한 뒤 `gh-pages` 브랜치에 배포합니다.
+별도의 Repository Secrets는 필요 없고, 저장소 설정에서 Actions의 쓰기 권한만 켜져 있으면 됩니다.
+
+배포 후 브라우저 캐시 때문에 새 버전이 보이기까지 10분 정도 걸릴 수 있습니다.
 
 ---
 
@@ -288,25 +309,21 @@ GitHub Actions가 자동으로 빌드 및 배포를 진행합니다.
 2. 메뉴 → "홈 화면에 추가"
 3. 설치 확인
 
+> 이미 추가한 바로가기는 아이콘이 바뀌지 않습니다. 삭제한 뒤 다시 추가하세요.
+
 ---
 
 ## 🎨 커스터마이징
 
 ### 색상 변경
-`lib/config/meditation_colors.dart`에서 묵상 하이라이트 색상 수정:
-```dart
-static const Map<String, Color> colors = {
-  'yellow': Color(0xFFFFF59D),
-  'green': Color(0xFFA5D6A7),
-  // ...
-};
-```
+- 묵상 하이라이트 색상: `lib/config/meditation_colors.dart`
+- 로그인·시작 화면 배경: `lib/config/app_colors.dart`
 
 ### 글꼴 크기 기본값
 `lib/services/preferences_service.dart`:
 ```dart
-static const double _defaultTitleFontSize = 24.0;
-static const double _defaultBodyFontSize = 18.0;
+static const double defaultTitleSize = 24.0;
+static const double defaultBodySize = 20.0;
 ```
 
 ---
@@ -314,13 +331,16 @@ static const double _defaultBodyFontSize = 18.0;
 ## 🐛 트러블슈팅
 
 ### 문제: 성경 본문이 표시되지 않음
-**해결**: `assets/bible_kor.json`, `assets/bible_esv.json` 파일 확인
+**해결**: `assets/bible.json`, `assets/bible_esv.json` 파일 확인
 
 ### 문제: Google Sheets 데이터 로드 실패
 **해결**: 
 1. 스프레드시트 공유 설정 확인 (링크가 있는 모든 사용자)
-2. Sheet ID가 정확한지 확인
+2. 탭 이름이 `QTin`, `MCheyne`, `1month`, `1month_ps`인지 확인
 3. 브라우저 콘솔에서 CORS 오류 확인
+
+### 문제: 새 버전이 보이지 않음
+**해결**: 10분 정도 기다린 뒤 새로고침
 
 ### 문제: Firebase 인증 오류
 **해결**:
@@ -337,7 +357,8 @@ static const double _defaultBodyFontSize = 18.0;
 - **성경 텍스트**: 
   - 한글: 대한성서공회 개역개정
   - 영문: ESV (English Standard Version)
-- **읽기표**: 공개 리소스 기반
+- **읽기표**: 맥체인 성경읽기표, 큐티인 본문 일정
+- **글꼴**: Google Sans (SIL Open Font License, `assets/fonts/GoogleSans-OFL.txt`)
 
 ---
 
