@@ -28,7 +28,6 @@
  */
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'dart:js' as js; // JavaScript 상호작용 (웹 전용)
 import 'dart:async';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -51,6 +50,11 @@ class AuthService {
   /// Private 생성자
   /// 초기화 시 저장된 Kakao 사용자 ID 로드
   AuthService._internal() {
+    // Google 로그인은 Firebase가 유지하므로 새로고침 후에도 상태를 이어받는다
+    final providers = _auth.currentUser?.providerData ?? const [];
+    if (providers.any((p) => p.providerId == 'google.com')) {
+      _loginProvider = 'google';
+    }
     _loadKakaoUserId();
   }
 
@@ -59,8 +63,6 @@ class AuthService {
   /// Firebase Authentication 인스턴스
   final FirebaseAuth _auth = FirebaseAuth.instance;
   
-  /// Google Sign-In 인스턴스
-  final GoogleSignIn _googleSignIn = GoogleSignIn();
 
   // ========== 로그인 상태 관리 ==========
   
@@ -179,52 +181,46 @@ class AuthService {
   // ========== Google 로그인 ==========
 
   /**
-   * Google 계정으로 로그인
+   * Google 계정으로 로그인 (Firebase 팝업)
    * 
-   * 동작 순서:
-   * 1. Google Sign-In 팝업 표시
-   * 2. 사용자가 계정 선택 및 권한 승인
-   * 3. Google에서 Access Token과 ID Token 받기
-   * 4. Firebase Credential 생성
-   * 5. Firebase Authentication 로그인
-   * 6. _loginProvider를 'google'로 설정
-   * 
-   * @return UserCredential (로그인 성공 시), null (취소 또는 실패 시)
+   * @return UserCredential (성공 시), null (사용자가 창을 닫은 경우)
+   * @throws FirebaseAuthException 팝업 차단 등 그 밖의 실패
    * 
    * 사용 위치:
    * - LoginScreen: "Google로 로그인" 버튼
    */
   Future<UserCredential?> signInWithGoogle() async {
     try {
-      // Google Sign-In 팝업 표시
-      final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
+      final provider = GoogleAuthProvider()
+        ..setCustomParameters({'prompt': 'select_account'});
+      final userCredential = await _auth.signInWithPopup(provider);
 
-      // 사용자가 로그인 취소한 경우
-      if (googleUser == null) {
+      // 이전 Kakao 로그인 정보가 남아 있으면 다음 실행 때 Kakao 사용자로 복원된다
+      await _clearKakaoUserId();
+      _loginProvider = 'google';
+      return userCredential;
+    } on FirebaseAuthException catch (e) {
+      print('❌ Google 로그인 실패: ${e.code}');
+      if (e.code == 'popup-closed-by-user' ||
+          e.code == 'cancelled-popup-request') {
         return null;
       }
-
-      // Google 인증 정보 가져오기
-      final GoogleSignInAuthentication googleAuth =
-      await googleUser.authentication;
-
-      // Firebase Credential 생성
-      final credential = GoogleAuthProvider.credential(
-        accessToken: googleAuth.accessToken,
-        idToken: googleAuth.idToken,
-      );
-
-      // Firebase Authentication 로그인
-      final userCredential = await _auth.signInWithCredential(credential);
-
-      // 로그인 제공자 저장
-      _loginProvider = 'google';
-      print('✅ Google 로그인 성공: ${userCredential.user?.displayName}');
-      return userCredential;
-    } catch (e) {
-      print('❌ Google 로그인 실패: $e');
-      return null;
+      rethrow;
     }
+  }
+
+  /// 카카오톡 안에서 열린 화면인지 여부.
+  /// Google은 앱 내장 브라우저에서의 로그인을 차단한다.
+  bool get isKakaoTalkBrowser => js.context['navigator']['userAgent']
+      .toString()
+      .toUpperCase()
+      .contains('KAKAOTALK');
+
+  /// 현재 주소를 Safari·Chrome 같은 외부 브라우저로 연다 (카카오톡 전용 주소)
+  void openInExternalBrowser() {
+    final url = Uri.encodeComponent(js.context['location']['href'].toString());
+    js.context['location']['href'] =
+        'kakaotalk://web/openExternal?url=$url';
   }
 
   // ========== Kakao 로그인 ==========
@@ -402,7 +398,7 @@ class AuthService {
    * 
    * 동작:
    * 1. 로그인 제공자에 따라 적절한 로그아웃 메서드 호출
-   * 2. Google: Firebase + Google Sign-In 모두 로그아웃
+   * 2. Google: Firebase 로그아웃
    * 3. Kakao: JavaScript SDK 로그아웃만 수행 (Firebase 세션은 유지)
    * 4. _loginProvider와 _kakaoUserId 초기화
    * 
@@ -419,8 +415,6 @@ class AuthService {
       final futures = <Future>[];
 
       if (_loginProvider == 'google') {
-        // Google 로그아웃: Sign-In SDK와 Firebase 모두 로그아웃
-        futures.add(_googleSignIn.signOut());
         futures.add(_auth.signOut());
       }
 

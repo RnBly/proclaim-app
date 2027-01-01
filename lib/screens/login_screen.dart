@@ -28,6 +28,7 @@
  * - "나중에 하기" 클릭 시 로그인 없이 앱 사용 가능
  */
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 
@@ -57,47 +58,40 @@ class _LoginScreenState extends State<LoginScreen> {
   /// false: 대기 중 (로그인 버튼 표시)
   bool _isLoading = false;
 
-  /**
-   * Google 로그인 처리
-   * 
-   * 동작 순서:
-   * 1. 로딩 상태 시작
-   * 2. AuthService.signInWithGoogle() 호출
-   * 3. 위젯이 아직 마운트되어 있는지 확인 (비동기 작업 후 필수)
-   * 4. 로딩 상태 종료
-   * 5. 결과에 따라 화면 이동 또는 오류 메시지 표시
-   * 
-   * mounted 체크:
-   * - 비동기 작업 후 setState 호출 전 반드시 확인
-   * - 위젯이 dispose된 후 setState 호출하면 오류 발생
-   */
+  /// Google 로그인 처리. 성공하면 홈으로 이동하고, 실패하면 이유를 알려준다.
   Future<void> _handleGoogleSignIn() async {
-    // 로딩 상태 시작
+    if (_authService.isKakaoTalkBrowser) {
+      _showMessage('Google 로그인은 카카오톡 안에서 할 수 없어 외부 브라우저로 엽니다.');
+      _authService.openInExternalBrowser();
+      return;
+    }
+
     setState(() => _isLoading = true);
 
-    // Google 로그인 시도
-    final userCredential = await _authService.signInWithGoogle();
+    var failureMessage = '로그인이 취소되었습니다.';
+    var success = false;
+    try {
+      success = await _authService.signInWithGoogle() != null;
+    } on FirebaseAuthException catch (e) {
+      failureMessage = e.code == 'popup-blocked'
+          ? '브라우저가 로그인 창을 막았습니다. 팝업을 허용한 뒤 다시 시도해 주세요.'
+          : 'Google 로그인에 실패했습니다. (${e.code})';
+    }
 
-    // 비동기 작업 후 위젯이 아직 화면에 있는지 확인
     if (!mounted) return;
-
-    // 로딩 상태 종료
     setState(() => _isLoading = false);
 
-    if (userCredential != null) {
-      // ===== 로그인 성공 =====
-      // 홈 화면으로 이동 (뒤로 가기 불가)
+    if (success) {
       Navigator.of(context).pushReplacementNamed('/home');
     } else {
-      // ===== 로그인 실패 또는 취소 =====
-      // 스낵바로 사용자에게 알림
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('로그인이 취소되었거나 실패했습니다.'),
-          duration: Duration(seconds: 2),
-        ),
-      );
+      _showMessage(failureMessage);
     }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 3)),
+    );
   }
 
   /**
@@ -214,7 +208,6 @@ class _LoginScreenState extends State<LoginScreen> {
                             : Column(
                           children: [
                             // ========== Google 로그인 버튼 ==========
-                            /*
                             SizedBox(
                               width: double.infinity,
                               child: ElevatedButton(
@@ -236,7 +229,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ),
                                 ),
                                 child: const Text(
-                                  'Google 로그인',
+                                  'Google로 로그인',
                                   style: TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w600,
@@ -246,7 +239,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
 
                             const SizedBox(height: 12),
-*/
+
                             // ========== Kakao 로그인 버튼 ==========
                             SizedBox(
                               width: double.infinity,

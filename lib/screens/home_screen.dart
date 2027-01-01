@@ -133,6 +133,39 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
     });
   }
 
+  /// 카카오톡에 올릴 본문 안내문 복사 버튼 (구절 복사와 구분되도록 말풍선 모양)
+  Widget _buildShareCopyButton() {
+    return Tooltip(
+      message: '카카오톡에 올릴 본문 안내 복사',
+      child: Material(
+        color: const Color(0xFFFEE500),
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: _copyShareMessage,
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.chat_bubble, size: 15, color: Colors.black87),
+                SizedBox(width: 4),
+                Text(
+                  '복사',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context); // AutomaticKeepAliveClientMixin 필수
@@ -143,6 +176,8 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
+        // 주소(#/home)로 바로 들어오면 시작 화면으로 가는 화살표가 생겨 숨긴다
+        automaticallyImplyLeading: false,
         title: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -170,11 +205,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
             ),
             Row(
               children: [
-                IconButton(
-                  icon: const Icon(Icons.share, color: Colors.black87),
-                  tooltip: '오늘의 본문 안내 복사',
-                  onPressed: _copyShareMessage,
-                ),
+                _buildShareCopyButton(),
                 IconButton(
                   icon: const Icon(Icons.menu_book, color: Colors.black87),
                   onPressed: _showBibleSelectionDialog,
