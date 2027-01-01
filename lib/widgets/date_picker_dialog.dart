@@ -8,6 +8,7 @@
  * - 일(1-31) 선택 드롭다운
  * - 선택한 날짜를 콜백으로 반환
  * - 유효하지 않은 날짜 처리 (예: 2월 31일)
+ * - 고른 날짜의 본문 목록 복사 (카카오톡 공유용, 홈 화면에서만)
  */
 
 import 'package:flutter/material.dart';
@@ -19,11 +20,15 @@ class DatePickerDialog extends StatefulWidget {
   /// 한 달 통독용: 31일에는 읽을 본문이 없어 날짜 대신 달력 보기로 표시한다
   final bool monthlyPlan;
 
+  /// 고른 날짜의 본문 목록 복사. 없으면 복사 버튼을 표시하지 않는다
+  final Function(DateTime)? onCopyPassages;
+
   const DatePickerDialog({
     super.key,
     required this.initialDate,
     required this.onDateSelected,
     this.monthlyPlan = false,
+    this.onCopyPassages,
   });
 
   @override
@@ -137,7 +142,7 @@ class _DatePickerDialogState extends State<DatePickerDialog> {
       ),
       child: Container(
         width: 300,
-        height: 400,
+        height: widget.onCopyPassages == null ? 400 : 460,
         padding: const EdgeInsets.all(20),
         child: Column(
           children: [
@@ -241,6 +246,37 @@ class _DatePickerDialogState extends State<DatePickerDialog> {
             ),
 
             const SizedBox(height: 20),
+
+            // 본문 목록 복사 버튼
+            if (widget.onCopyPassages != null) ...[
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    widget.onCopyPassages!(_selectedDate);
+                    Navigator.pop(context);
+                  },
+                  icon: const Icon(Icons.chat_bubble, size: 16),
+                  label: Text(
+                    '${_selectedDate.month}월 ${_selectedDate.day}일 본문 목록 복사',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFFEE500),
+                    foregroundColor: Colors.black87,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 15),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
 
             // 확인 버튼
             SizedBox(

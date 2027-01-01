@@ -133,39 +133,6 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
     });
   }
 
-  /// 카카오톡에 올릴 본문 안내문 복사 버튼 (구절 복사와 구분되도록 말풍선 모양)
-  Widget _buildShareCopyButton() {
-    return Tooltip(
-      message: '카카오톡에 올릴 본문 안내 복사',
-      child: Material(
-        color: const Color(0xFFFEE500),
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: _copyShareMessage,
-          child: const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.chat_bubble, size: 15, color: Colors.black87),
-                SizedBox(width: 4),
-                Text(
-                  '복사',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.black87,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     super.build(context); // AutomaticKeepAliveClientMixin 필수
@@ -205,7 +172,6 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
             ),
             Row(
               children: [
-                _buildShareCopyButton(),
                 IconButton(
                   icon: const Icon(Icons.menu_book, color: Colors.black87),
                   onPressed: _showBibleSelectionDialog,
@@ -306,24 +272,25 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
     }
   }
 
-  // 카카오톡에 올릴 오늘의 본문 안내문 복사
-  Future<void> _copyShareMessage() async {
-    final qtLabel = BibleService().getQtPassage(_selectedDate)?.label;
+  // 카카오톡에 올릴 본문 목록 복사 (날짜 창에서 고른 날짜)
+  Future<void> _copyShareMessage(DateTime date) async {
+    final qtLabel = BibleService().getQtPassage(date)?.label;
     final message = ReadingPlan.shareMessage(
-      date: _selectedDate,
+      date: date,
       qtLabel: qtLabel,
       mcheyne: BibleService()
-          .getMcheynePassages(_selectedDate)
+          .getMcheynePassages(date)
           .map((p) => p.label)
           .toList(),
     );
 
+    final day = '${date.month}월 ${date.day}일';
     String result;
     try {
       await Clipboard.setData(ClipboardData(text: message));
       result = qtLabel == null
-          ? '큐티인 본문이 없어 맥체인만 복사했습니다'
-          : '오늘의 본문을 복사했습니다. 카카오톡에 붙여넣으세요';
+          ? '$day 큐티인 본문이 없어 맥체인만 복사했습니다'
+          : '$day 본문 목록을 복사했습니다. 카카오톡에 붙여넣으세요';
     } catch (e) {
       result = '복사하지 못했습니다. 다시 눌러주세요';
     }
@@ -352,6 +319,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
       context: context,
       builder: (context) => custom.DatePickerDialog(
         initialDate: _selectedDate,
+        onCopyPassages: _copyShareMessage,
         onDateSelected: (date) {
           setState(() {
             _selectedDate = date;
