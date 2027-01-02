@@ -350,7 +350,6 @@ class _SettingsDialogState extends State<SettingsDialog> {
               child: Row(
                 children: [
                   Expanded(
-                    flex: 2,
                     child: _authService.isLoggedIn
                         ? OutlinedButton(
                             onPressed: _handleLogout,
@@ -375,7 +374,6 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    flex: 3,
                     child: ElevatedButton(
                       onPressed: _saveSettings,
                       style: ElevatedButton.styleFrom(
