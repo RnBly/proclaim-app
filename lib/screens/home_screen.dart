@@ -19,16 +19,16 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../models/bible_version.dart';
+import '../services/verse_copy.dart';
 import '../services/bible_service.dart';
 import '../services/preferences_service.dart';
 import '../services/reading_plan.dart';
 import '../services/auth_service.dart';
 import '../services/meditation_service.dart';
-import '../models/bible_reading.dart';
 import '../models/meditation.dart';
 import '../widgets/bible_page.dart';
 import '../widgets/date_picker_dialog.dart' as custom;
-import '../widgets/translation_dialog.dart';
 import '../widgets/copy_dialog.dart';
 import '../widgets/settings_dialog.dart';
 import '../widgets/verse_selection_dialog.dart';
@@ -56,7 +56,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
   final PageController _pageController = PageController();
   int _currentPage = 0;
   DateTime _selectedDate = DateTime.now();
-  Translation _currentTranslation = Translation.korean;
+  TranslationSetting _currentTranslation = TranslationSetting.defaults;
   // 페이지 순서
   static const List<String> _pageTypes = ['qtin', 'mcheyne'];
 
@@ -122,14 +122,8 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
       _bodyFontSize = prefs.getBodyFontSize();
 
       // 역본 불러오기
-      final savedTranslation = prefs.getTranslation();
-      if (savedTranslation == 'korean') {
-        _currentTranslation = Translation.korean;
-      } else if (savedTranslation == 'esv') {
-        _currentTranslation = Translation.esv;
-      } else if (savedTranslation == 'compare') {
-        _currentTranslation = Translation.compare;
-      }
+      _currentTranslation =
+          BibleService().usable(PreferencesService().getTranslation());
     });
   }
 
@@ -343,13 +337,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
             _clearSelection();
           });
           final prefs = PreferencesService();
-          if (translation == Translation.korean) {
-            prefs.saveTranslation('korean');
-          } else if (translation == Translation.esv) {
-            prefs.saveTranslation('esv');
-          } else if (translation == Translation.compare) {
-            prefs.saveTranslation('compare');
-          }
+          prefs.saveTranslation(translation);
         },
         onFontSizeChanged: (titleSize, bodySize) {
           setState(() {
@@ -612,35 +600,25 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
 
   // 선택된 구절들을 VerseReference로 변환
   Future<List<VerseReference>> _getSelectedVerseReferences() async {
-    final List<VerseReference> verses = [];
-
-    for (var sheetType in _pageTypes) {
-      final readings = BibleService().getAllReadingsForDate(_selectedDate, sheetType);
-
-      for (var reading in readings) {
-
-        final koreanVerses = BibleService().getVerses(
-          reading.book,
-          reading.startChapter,
-          reading.endChapter,
-          verseRange: reading.verseRange,
-        );
-
-        for (var verse in koreanVerses) {
-          if (_selectedVerses[sheetType]!.contains(verse.key)) {
-            verses.add(VerseReference(
-              book: verse.book,
-              chapter: verse.chapter,
-              verse: verse.verseNumber,
-              text: verse.text,
-            ));
-          }
-        }
-      }
-    }
-
-    return verses;
+    return [
+      for (final ref in _selectedRefs())
+        VerseReference(
+          book: ref.book,
+          chapter: ref.chapter,
+          verse: ref.verse,
+          text: BibleService().meditationText(ref, _currentTranslation.base),
+        ),
+    ];
   }
+
+  // 선택된 구절들 (읽는 순서대로)
+  List<VerseRef> _selectedRefs() => [
+        for (final type in _pageTypes)
+          ...VerseCopy.inReadingOrder(
+            BibleService().getAllReadingsForDate(_selectedDate, type),
+            _selectedVerses[type]!,
+          ),
+      ];
 
   // 묵상 저장
   Future<void> _saveMeditation(
@@ -1041,18 +1019,12 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
     showDialog(
       context: context,
       builder: (dialogContext) => CopyDialog(
-        onFormatSelected: (format) async {
+        translation: _currentTranslation,
+        onFormatSelected: (versions) async {
           Navigator.pop(dialogContext);
 
-          String formatted = '';
-
-          if (format == CopyFormat.korean) {
-            formatted = await _getKoreanFormat();
-          } else if (format == CopyFormat.esv) {
-            formatted = await _getEsvFormat();
-          } else {
-            formatted = await _getCompareFormat();
-          }
+          final formatted = VerseCopy.format(
+              _selectedRefs(), versions, BibleService().verseText);
 
           await Clipboard.setData(ClipboardData(text: formatted));
 
@@ -1071,135 +1043,6 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
         },
       ),
     );
-  }
-
-  Future<String> _getKoreanFormat() async {
-    final List<SelectedVerse> allSelected = [];
-
-    for (var sheetType in _pageTypes) {
-      final readings = BibleService().getAllReadingsForDate(_selectedDate, sheetType);
-
-      for (var reading in readings) {
-
-        final verses = BibleService().getVerses(
-          reading.book,
-          reading.startChapter,
-          reading.endChapter,
-          verseRange: reading.verseRange,
-        );
-
-        for (var verse in verses) {
-          if (_selectedVerses[sheetType]!.contains(verse.key)) {
-            allSelected.add(SelectedVerse(
-              book: verse.book,
-              fullName: reading.fullName,
-              chapter: verse.chapter,
-              verseNumber: verse.verseNumber,
-              text: verse.text,
-            ));
-          }
-        }
-      }
-    }
-
-    final formattedText = BibleService().formatSelectedVerses(allSelected);
-    
-    return formattedText;
-  }
-
-  Future<String> _getEsvFormat() async {
-    final List<SelectedVerseEsv> allSelected = [];
-
-    for (var sheetType in _pageTypes) {
-      final readings = BibleService().getAllReadingsForDate(_selectedDate, sheetType);
-
-      for (var reading in readings) {
-
-        final koreanVerses = BibleService().getVerses(
-          reading.book,
-          reading.startChapter,
-          reading.endChapter,
-          verseRange: reading.verseRange,
-        );
-
-        final esvVerses = BibleService().getEsvVerses(
-          reading.bookEng,
-          reading.startChapter,
-          reading.endChapter,
-          verseRange: reading.verseRange,
-        );
-
-        for (var koreanVerse in koreanVerses) {
-          if (_selectedVerses[sheetType]!.contains(koreanVerse.key)) {
-            final esvVerse = esvVerses.firstWhere(
-                  (v) => v.chapter == koreanVerse.chapter && v.verseNumber == koreanVerse.verseNumber,
-              orElse: () => Verse(book: '', chapter: 0, verseNumber: 0, text: ''),
-            );
-
-            if (esvVerse.text.isNotEmpty) {
-              allSelected.add(SelectedVerseEsv(
-                bookEng: reading.bookEng,
-                fullNameEng: reading.fullNameEng,
-                chapter: esvVerse.chapter,
-                verseNumber: esvVerse.verseNumber,
-                text: esvVerse.text,
-              ));
-            }
-          }
-        }
-      }
-    }
-
-    final formattedText = BibleService().formatSelectedVersesEsv(allSelected);
-    
-    return formattedText;
-  }
-
-  Future<String> _getCompareFormat() async {
-    final List<SelectedVerseCompare> allSelected = [];
-
-    for (var sheetType in _pageTypes) {
-      final readings = BibleService().getAllReadingsForDate(_selectedDate, sheetType);
-
-      for (var reading in readings) {
-
-        final koreanVerses = BibleService().getVerses(
-          reading.book,
-          reading.startChapter,
-          reading.endChapter,
-          verseRange: reading.verseRange,
-        );
-
-        final esvVerses = BibleService().getEsvVerses(
-          reading.bookEng,
-          reading.startChapter,
-          reading.endChapter,
-          verseRange: reading.verseRange,
-        );
-
-        for (var koreanVerse in koreanVerses) {
-          if (_selectedVerses[sheetType]!.contains(koreanVerse.key)) {
-            final esvVerse = esvVerses.firstWhere(
-                  (v) => v.chapter == koreanVerse.chapter && v.verseNumber == koreanVerse.verseNumber,
-              orElse: () => Verse(book: '', chapter: 0, verseNumber: 0, text: ''),
-            );
-
-            allSelected.add(SelectedVerseCompare(
-              book: koreanVerse.book,
-              fullName: reading.fullName,
-              chapter: koreanVerse.chapter,
-              verseNumber: koreanVerse.verseNumber,
-              koreanText: koreanVerse.text,
-              englishText: esvVerse.text,
-            ));
-          }
-        }
-      }
-    }
-
-    final formattedText = BibleService().formatSelectedVersesCompare(allSelected);
-    
-    return formattedText;
   }
 
   Future<void> _showBibleSelectionDialog() async {

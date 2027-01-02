@@ -14,8 +14,9 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../models/bible_version.dart';
+import '../services/verse_copy.dart';
 import '../models/bible_book.dart';
-import '../models/bible_reading.dart';
 import '../models/meditation.dart';
 import '../services/bible_service.dart';
 import '../services/auth_service.dart';
@@ -27,7 +28,6 @@ import '../widgets/color_selection_dialog.dart';
 import '../widgets/verse_selection_dialog.dart';
 import '../widgets/copy_dialog.dart';
 import '../widgets/settings_dialog.dart';
-import '../widgets/translation_dialog.dart';
 import '../widgets/bible_selection_dialog.dart';
 import '../widgets/highlight_options_dialog.dart';
 import '../config/meditation_colors.dart';
@@ -57,7 +57,7 @@ class BibleReaderScreen extends StatefulWidget {
 class _BibleReaderScreenState extends State<BibleReaderScreen> with TickerProviderStateMixin {
   late int _currentChapter;
   late BibleBook _currentBook;
-  Translation _currentTranslation = Translation.korean;
+  TranslationSetting _currentTranslation = TranslationSetting.defaults;
   final Set<String> _selectedVerses = {};
   Map<String, String> _highlightedVerses = {};
 
@@ -146,14 +146,8 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> with TickerProvid
       _titleFontSize = prefs.getTitleFontSize();
       _bodyFontSize = prefs.getBodyFontSize();
 
-      final savedTranslation = prefs.getTranslation();
-      if (savedTranslation == 'korean') {
-        _currentTranslation = Translation.korean;
-      } else if (savedTranslation == 'esv') {
-        _currentTranslation = Translation.esv;
-      } else if (savedTranslation == 'compare') {
-        _currentTranslation = Translation.compare;
-      }
+      _currentTranslation =
+          BibleService().usable(PreferencesService().getTranslation());
     });
   }
 
@@ -261,24 +255,15 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> with TickerProvid
   }
 
   Widget _buildChapterPage(int chapter) {
-    final verses = BibleService().getVerses(
-      _currentBook.koreanShort,
-      chapter,
-      chapter,
-    );
+    final translation = _currentTranslation;
+    final rows = BibleService()
+        .getVerseRows(translation, _currentBook.koreanShort, chapter);
 
-    if (verses.isEmpty) {
+    if (rows.isEmpty) {
       return const Center(
         child: Text('구절을 불러올 수 없습니다'),
       );
     }
-
-    // ESV 구절 가져오기
-    final esvVerses = BibleService().getEsvVerses(
-      _currentBook.englishShort,
-      chapter,
-      chapter,
-    );
 
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
@@ -290,13 +275,14 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> with TickerProvid
       child: ListView.builder(
         controller: _scrollController,
         padding: const EdgeInsets.all(16),
-        itemCount: verses.length,
+        itemCount: rows.length,
         itemBuilder: (context, index) {
-          final verse = verses[index];
-          final verseKey = '${verse.book}-${verse.chapter}-${verse.verseNumber}';
+          final row = rows[index];
+          final book = _currentBook.koreanShort;
+          final verseKey = '$book-$chapter-${row.number}';
           
           // 해당 절에 대한 GlobalKey 생성
-          _verseKeys[verse.verseNumber] = GlobalKey();
+          _verseKeys[row.number] = GlobalKey();
 
           final isSelected = _selectedVerses.contains(verseKey);
           final isHighlighted = _highlightedVerses.containsKey(verseKey);
@@ -304,19 +290,8 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> with TickerProvid
               ? MeditationColors.getColor(_highlightedVerses[verseKey]!)
               : null;
 
-          // ESV 번역 찾기
-          final esvVerse = esvVerses.firstWhere(
-            (v) => v.verseNumber == verse.verseNumber,
-            orElse: () => Verse(
-              book: '',
-              chapter: 0,
-              verseNumber: 0,
-              text: '',
-            ),
-          );
-
           return GestureDetector(
-            key: _verseKeys[verse.verseNumber],
+            key: _verseKeys[row.number],
             onTap: () {
               setState(() {
                 if (isSelected) {
@@ -327,7 +302,7 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> with TickerProvid
               });
             },
             onLongPress: isHighlighted
-                ? () => _viewMeditation(verse.book, verse.chapter, verse.verseNumber)
+                ? () => _viewMeditation(book, chapter, row.number)
                 : null,
             child: Container(
               margin: const EdgeInsets.only(bottom: 12),
@@ -347,73 +322,49 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> with TickerProvid
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // 한글 구절
-                  if (_currentTranslation == Translation.korean ||
-                      _currentTranslation == Translation.compare)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${verse.verseNumber}',
+                  // 기준 역본 (절 번호와 함께)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${row.number}',
+                        style: TextStyle(
+                          fontSize: _bodyFontSize - 2,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.grey[600],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          row.baseText,
                           style: TextStyle(
-                            fontSize: _bodyFontSize - 2,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.grey[600],
+                            fontSize: _bodyFontSize,
+                            height: 1.6,
+                            color: Colors.black87,
+                            locale: translation.base.locale,
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            verse.text,
-                            style: TextStyle(
-                              fontSize: _bodyFontSize,
-                              height: 1.6,
-                              color: Colors.black87,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
+                  ),
 
-                  // ESV 구절
-                  if (_currentTranslation == Translation.esv ||
-                      _currentTranslation == Translation.compare)
+                  // 비교 역본
+                  if (row.compareText.isNotEmpty)
                     Padding(
-                      padding: _currentTranslation == Translation.compare
-                          ? const EdgeInsets.only(top: 8)
-                          : EdgeInsets.zero,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (_currentTranslation == Translation.esv)
-                            Text(
-                              '${verse.verseNumber}',
-                              style: TextStyle(
-                                fontSize: _bodyFontSize - 2,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.grey[600],
-                              ),
-                            ),
-                          if (_currentTranslation == Translation.esv)
-                            const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              esvVerse.text.isNotEmpty
-                                  ? esvVerse.text
-                                  : '(ESV translation not available)',
-                              style: TextStyle(
-                                fontSize: _bodyFontSize - 1,
-                                height: 1.6,
-                                color: _currentTranslation == Translation.compare
-                                    ? Colors.grey[700]
-                                    : Colors.black87,
-                                fontStyle: _currentTranslation == Translation.compare
-                                    ? FontStyle.italic
-                                    : FontStyle.normal,
-                              ),
-                            ),
-                          ),
-                        ],
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        row.compareText,
+                        style: TextStyle(
+                          fontSize: _bodyFontSize - 1,
+                          height: 1.6,
+                          color: Colors.grey[700],
+                          // 기울임은 영어에만 쓴다 (한글·일본어는 읽기 불편하다)
+                          fontStyle: translation.compare == BibleVersion.esv
+                              ? FontStyle.italic
+                              : FontStyle.normal,
+                          locale: translation.compare?.locale,
+                        ),
                       ),
                     ),
                 ],
@@ -788,31 +739,20 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> with TickerProvid
   }
 
   Future<List<VerseReference>> _getSelectedVerseReferences() async {
-    final List<VerseReference> verses = [];
-    
-    for (var key in _selectedVerses) {
-      final parts = key.split('-');
-      if (parts.length == 3) {
-        final book = parts[0];
-        final chapter = int.parse(parts[1]);
-        final verseNum = int.parse(parts[2]);
-        
-        final verseText = BibleService().getVerses(book, chapter, chapter)
-            .firstWhere((v) => v.verseNumber == verseNum, 
-                orElse: () => Verse(book: '', chapter: 0, verseNumber: 0, text: ''))
-            .text;
-        
-        verses.add(VerseReference(
-          book: book,
-          chapter: chapter,
-          verse: verseNum,
-          text: verseText,
-        ));
-      }
-    }
-
-    return verses;
+    return [
+      for (final ref in _selectedRefs())
+        VerseReference(
+          book: ref.book,
+          chapter: ref.chapter,
+          verse: ref.verse,
+          text: BibleService().meditationText(ref, _currentTranslation.base),
+        ),
+    ];
   }
+
+  // 선택된 구절들 (고른 순서대로)
+  List<VerseRef> _selectedRefs() =>
+      _selectedVerses.map(VerseRef.parse).whereType<VerseRef>().toList();
 
   Future<void> _saveMeditation(
     List<VerseReference> verses,
@@ -1196,18 +1136,12 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> with TickerProvid
     showDialog(
       context: context,
       builder: (dialogContext) => CopyDialog(
-        onFormatSelected: (format) async {
+        translation: _currentTranslation,
+        onFormatSelected: (versions) async {
           Navigator.pop(dialogContext);
 
-          String formatted = '';
-
-          if (format == CopyFormat.korean) {
-            formatted = await _getKoreanFormat();
-          } else if (format == CopyFormat.esv) {
-            formatted = await _getEsvFormat();
-          } else {
-            formatted = await _getCompareFormat();
-          }
+          final formatted = VerseCopy.format(
+              _selectedRefs(), versions, BibleService().verseText);
 
           await Clipboard.setData(ClipboardData(text: formatted));
 
@@ -1226,100 +1160,6 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> with TickerProvid
         },
       ),
     );
-  }
-
-  Future<String> _getKoreanFormat() async {
-    final List<SelectedVerse> allSelected = [];
-
-    for (var key in _selectedVerses) {
-      final parts = key.split('-');
-      if (parts.length == 3) {
-        final book = parts[0];
-        final chapter = int.parse(parts[1]);
-        final verseNum = int.parse(parts[2]);
-
-        final verse = BibleService().getVerses(book, chapter, chapter)
-            .firstWhere((v) => v.verseNumber == verseNum,
-                orElse: () => Verse(book: '', chapter: 0, verseNumber: 0, text: ''));
-
-        if (verse.text.isNotEmpty) {
-          allSelected.add(SelectedVerse(
-            book: book,
-            fullName: _currentBook.koreanName,
-            chapter: chapter,
-            verseNumber: verseNum,
-            text: verse.text,
-          ));
-        }
-      }
-    }
-
-    final formattedText = BibleService().formatSelectedVerses(allSelected);
-    return formattedText;
-  }
-
-  Future<String> _getEsvFormat() async {
-    final List<SelectedVerseEsv> allSelected = [];
-
-    for (var key in _selectedVerses) {
-      final parts = key.split('-');
-      if (parts.length == 3) {
-        final chapter = int.parse(parts[1]);
-        final verseNum = int.parse(parts[2]);
-
-        final esvVerse = BibleService().getEsvVerses(_currentBook.englishShort, chapter, chapter)
-            .firstWhere((v) => v.verseNumber == verseNum,
-                orElse: () => Verse(book: '', chapter: 0, verseNumber: 0, text: ''));
-
-        if (esvVerse.text.isNotEmpty) {
-          allSelected.add(SelectedVerseEsv(
-            bookEng: _currentBook.englishShort,
-            fullNameEng: _currentBook.englishName,
-            chapter: chapter,
-            verseNumber: verseNum,
-            text: esvVerse.text,
-          ));
-        }
-      }
-    }
-
-    final formattedText = BibleService().formatSelectedVersesEsv(allSelected);
-    return formattedText;
-  }
-
-  Future<String> _getCompareFormat() async {
-    final List<SelectedVerseCompare> allSelected = [];
-
-    for (var key in _selectedVerses) {
-      final parts = key.split('-');
-      if (parts.length == 3) {
-        final book = parts[0];
-        final chapter = int.parse(parts[1]);
-        final verseNum = int.parse(parts[2]);
-
-        final koreanVerse = BibleService().getVerses(book, chapter, chapter)
-            .firstWhere((v) => v.verseNumber == verseNum,
-                orElse: () => Verse(book: '', chapter: 0, verseNumber: 0, text: ''));
-
-        final esvVerse = BibleService().getEsvVerses(_currentBook.englishShort, chapter, chapter)
-            .firstWhere((v) => v.verseNumber == verseNum,
-                orElse: () => Verse(book: '', chapter: 0, verseNumber: 0, text: ''));
-
-        if (koreanVerse.text.isNotEmpty) {
-          allSelected.add(SelectedVerseCompare(
-            book: book,
-            fullName: _currentBook.koreanName,
-            chapter: chapter,
-            verseNumber: verseNum,
-            koreanText: koreanVerse.text,
-            englishText: esvVerse.text,
-          ));
-        }
-      }
-    }
-
-    final formattedText = BibleService().formatSelectedVersesCompare(allSelected);
-    return formattedText;
   }
 
   Future<void> _showBibleSelectionDialog() async {
@@ -1385,13 +1225,7 @@ class _BibleReaderScreenState extends State<BibleReaderScreen> with TickerProvid
             _currentTranslation = translation;
           });
           final prefs = PreferencesService();
-          if (translation == Translation.korean) {
-            prefs.saveTranslation('korean');
-          } else if (translation == Translation.esv) {
-            prefs.saveTranslation('esv');
-          } else if (translation == Translation.compare) {
-            prefs.saveTranslation('compare');
-          }
+          prefs.saveTranslation(translation);
         },
         onFontSizeChanged: (titleSize, bodySize) {
           setState(() {

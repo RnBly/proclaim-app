@@ -84,7 +84,8 @@ class _SplashScreenState extends State<SplashScreen>
   Future<void> _initializeApp() async {
     try {
       setState(() => _loadingMessage = '읽기 계획을 불러오는 중...');
-      await BibleService().initialize();
+      await BibleService()
+          .initialize(translation: PreferencesService().getTranslation());
       setState(() => _loadingMessage = '완료!');
       await Future.delayed(const Duration(milliseconds: 300));
     } catch (e) {

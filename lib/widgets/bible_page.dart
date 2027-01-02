@@ -4,7 +4,7 @@
  * 성경 본문을 표시하는 페이지
  * 
  * 주요 기능:
- * - 한글/영어/비교 모드 지원
+ * - 기준 역본과 비교 역본 표시
  * - 절 선택 기능 (탭하여 선택/해제)
  * - 선택된 절 복사 (CopyDialog)
  * - 묵상 작성 (MeditationWritingDialog)
@@ -21,13 +21,13 @@ import 'package:flutter/material.dart';
 import '../services/bible_service.dart';
 import '../services/reading_plan.dart';
 import '../models/bible_reading.dart';
-import 'translation_dialog.dart';
+import '../models/bible_version.dart';
 import '../config/meditation_colors.dart';
 
 class BiblePage extends StatefulWidget {
   final String sheetType;
   final DateTime selectedDate;
-  final Translation translation;
+  final TranslationSetting translation;
   final Set<String> selectedVerses;
   final Map<String, String> highlightedVerses;
   final Function(String) onVerseToggle;
@@ -119,28 +119,6 @@ class _BiblePageState extends State<BiblePage> {
     }
   }
 
-  // 시편인지 확인하는 헬퍼 함수
-  bool _isPsalm(String bookName) {
-    return bookName == '시' || bookName == 'Ps';
-  }
-
-  // 장/편 표시 텍스트 생성
-  String _getChapterText(String bookName, int chapter, {bool isEnglish = false}) {
-    if (_isPsalm(bookName)) {
-      return isEnglish ? 'Chapter $chapter' : '$chapter편';
-    }
-    return isEnglish ? 'Chapter $chapter' : '$chapter장';
-  }
-
-  // 장의 일부만 읽는 날의 절 범위 (예: " 1-10절")
-  String _getVerseRangeText(BibleReading reading, {bool isEnglish = false}) {
-    final range = reading.verseRange?.replaceAll(' ', '') ?? '';
-    if (range.isEmpty) return '';
-    final ends = range.split('-');
-    final text = ends.length == 2 && ends[0] == ends[1] ? ends[0] : range;
-    return isEnglish ? ':$text' : ' $text절';
-  }
-
   Widget _buildSummary() {
     final summary = widget.summary;
     if (summary.isEmpty) return const SizedBox.shrink();
@@ -150,17 +128,22 @@ class _BiblePageState extends State<BiblePage> {
       fontWeight: FontWeight.w600,
       color: Color(0xFF9A4E16),
     );
-    final korean = summary.map((p) => p.label).toList();
-    final english = summary.map((p) => p.labelEng).toList();
-
     // 한 줄에 두 본문씩. 이름이 길면 줄을 바꾸지 않고 글자를 줄인다
-    List<Widget> lines(List<String> labels, TextStyle style) => [
-          for (int i = 0; i < labels.length; i += 2)
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(labels.skip(i).take(2).join(' · '), style: style),
+    List<Widget> lines(BibleVersion version, TextStyle style) {
+      final labels = summary.map((p) => p.labelFor(version)).toList();
+      return [
+        for (int i = 0; i < labels.length; i += 2)
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              labels.skip(i).take(2).join(' · '),
+              style: style.copyWith(locale: version.locale),
             ),
-        ];
+          ),
+      ];
+    }
+
+    final compare = widget.translation.compare;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 24),
@@ -171,20 +154,18 @@ class _BiblePageState extends State<BiblePage> {
       ),
       child: Column(
         children: [
-          if (widget.translation != Translation.esv) ...lines(korean, style),
-          if (widget.translation == Translation.compare)
+          ...lines(widget.translation.base, style),
+          if (compare != null) ...[
             const SizedBox(height: 6),
-          if (widget.translation != Translation.korean)
             ...lines(
-              english,
-              widget.translation == Translation.esv
-                  ? style
-                  : style.copyWith(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.grey.shade600,
-                    ),
+              compare,
+              style.copyWith(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: Colors.grey.shade600,
+              ),
             ),
+          ],
         ],
       ),
     );
@@ -215,12 +196,7 @@ class _BiblePageState extends State<BiblePage> {
     return Stack(
       children: [
         // 메인 콘텐츠
-        if (widget.translation == Translation.korean)
-          _buildKoreanView(readings)
-        else if (widget.translation == Translation.esv)
-          _buildEsvView(readings)
-        else
-          _buildCompareView(readings),
+        _buildReadingView(readings),
 
         // 스크롤 진행도 표시 (오른쪽)
         Positioned(
@@ -365,7 +341,10 @@ class _BiblePageState extends State<BiblePage> {
     );
   }
 
-  Widget _buildKoreanView(List<BibleReading> readings) {
+  Widget _buildReadingView(List<BibleReading> readings) {
+    final base = widget.translation.base;
+    final compare = widget.translation.compare;
+
     return ListView(
       controller: _scrollController,
       padding: const EdgeInsets.all(20),
@@ -379,21 +358,42 @@ class _BiblePageState extends State<BiblePage> {
             // 책 제목 + 장/편
             Padding(
               padding: EdgeInsets.only(
-                bottom: 20,
+                bottom: compare == null ? 20 : 8,
                 top: chapter == reading.startChapter ? 0 : 30,
               ),
               child: Text(
-                '${reading.fullName} ${_getChapterText(reading.book, chapter)}${_getVerseRangeText(reading)}',
+                base.heading(reading, chapter),
                 style: TextStyle(
                   fontSize: widget.titleFontSize,
                   fontWeight: FontWeight.bold,
+                  locale: base.locale,
                 ),
                 textAlign: TextAlign.center,
               ),
             ),
+            if (compare != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 15),
+                child: Text(
+                  compare.heading(reading, chapter),
+                  style: TextStyle(
+                    fontSize: widget.titleFontSize - 2,
+                    fontWeight: FontWeight.w500,
+                    color: Colors.grey.shade600,
+                    locale: compare.locale,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
 
             // 해당 장의 구절들
-            ..._buildChapterVerses(reading, chapter),
+            for (final row in BibleService().getVerseRows(
+              widget.translation,
+              reading.book,
+              chapter,
+              verseRange: reading.verseRange,
+            ))
+              _buildVerse(reading.book, chapter, row),
           ],
 
           // 읽기 계획이 여러 개인 경우 구분선 추가
@@ -413,487 +413,139 @@ class _BiblePageState extends State<BiblePage> {
     );
   }
 
-  List<Widget> _buildChapterVerses(BibleReading reading, int chapter) {
-    final verses = BibleService().getVerses(
-      reading.book,
-      chapter,
-      chapter,
-      verseRange: reading.verseRange,
-    );
+  Widget _buildVerse(String book, int chapter, VerseRow row) {
+    final comparing = widget.translation.compare != null;
+    final key = '$book-$chapter-${row.number}';
+    final isSelected = widget.selectedVerses.contains(key);
+    final highlightName = widget.highlightedVerses[key];
+    final highlight = highlightName == null
+        ? null
+        : MeditationColors.getColor(highlightName) ?? Colors.grey;
+    void viewMeditation() =>
+        widget.onMeditationView?.call(book, chapter, row.number);
 
-    return verses.map((verse) {
-      final key = verse.key;
-      final isSelected = widget.selectedVerses.contains(key);
-      final highlightKey = '${verse.book}-${verse.chapter}-${verse.verseNumber}';
-      final highlightColor = widget.highlightedVerses[highlightKey];
-
-      return GestureDetector(
-        onTap: () => widget.onVerseToggle(key),
-        onLongPress: highlightColor != null
-            ? () => widget.onMeditationView?.call(verse.book, verse.chapter, verse.verseNumber)
-            : null,
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 2),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? Colors.blue.withOpacity(0.1)
-                : (highlightColor != null
-                ? (MeditationColors.getColor(highlightColor) ?? Colors.grey).withOpacity(0.2)
-                : Colors.transparent),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: isSelected
-                  ? Colors.blue
-                  : (highlightColor != null
-                  ? (MeditationColors.getColor(highlightColor) ?? Colors.grey)
-                  : Colors.transparent),
-              width: isSelected ? 2 : 1,
-            ),
+    return GestureDetector(
+      onTap: () => widget.onVerseToggle(key),
+      onLongPress: highlight != null ? viewMeditation : null,
+      child: Container(
+        margin: EdgeInsets.only(bottom: comparing ? 10 : 2),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? Colors.blue.withOpacity(0.1)
+              : highlight?.withOpacity(0.2) ?? Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: isSelected ? Colors.blue : highlight ?? Colors.transparent,
+            width: isSelected ? 2 : 1,
           ),
-          child: Stack(
-            children: [
-              // 구절 텍스트
-              Padding(
-                padding: highlightColor != null
-                    ? const EdgeInsets.only(right: 30)
-                    : EdgeInsets.zero,
-                child: RichText(
-                  text: TextSpan(
-                    children: [
-                      TextSpan(
-                        text: '${verse.verseNumber}. ',
-                        style: TextStyle(
-                          fontSize: widget.bodyFontSize,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.blue.shade600,
-                        ),
-                      ),
-                      TextSpan(
-                        text: verse.text,
-                        style: TextStyle(
-                          fontSize: widget.bodyFontSize,
-                          height: 1.6,
-                          color: Colors.black87,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+        ),
+        child: Stack(
+          children: [
+            // 구절 내용
+            Padding(
+              padding: highlight != null
+                  ? const EdgeInsets.only(right: 30)
+                  : EdgeInsets.zero,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (row.baseText.isNotEmpty)
+                    _buildVerseText(
+                      row.number,
+                      row.baseText,
+                      numberSize: widget.bodyFontSize,
+                      textSize: widget.bodyFontSize,
+                      numberColor: Colors.blue.shade600,
+                      textColor: Colors.black87,
+                      height: comparing ? 1.4 : 1.6,
+                      locale: widget.translation.base.locale,
+                    ),
+                  if (row.baseText.isNotEmpty && row.compareText.isNotEmpty)
+                    const SizedBox(height: 10),
+                  if (row.compareText.isNotEmpty)
+                    _buildVerseText(
+                      row.number,
+                      row.compareText,
+                      numberSize: widget.bodyFontSize - 2,
+                      textSize: widget.bodyFontSize - 1,
+                      numberColor: Colors.grey.shade600,
+                      textColor: Colors.grey.shade700,
+                      height: 1.4,
+                      locale: widget.translation.compare?.locale,
+                    ),
+                ],
               ),
-              // 묵상 아이콘 (하이라이트된 구절에만 표시)
-              if (highlightColor != null)
-                Positioned(
-                  top: 0,
-                  right: 0,
-                  child: GestureDetector(
-                    onTap: () => widget.onMeditationView?.call(verse.book, verse.chapter, verse.verseNumber),
-                    child: Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: Colors.grey.shade300,
-                          width: 1,
+            ),
+            // 묵상 아이콘 (하이라이트된 구절에만 표시)
+            if (highlight != null)
+              Positioned(
+                top: 0,
+                right: 0,
+                child: GestureDetector(
+                  onTap: viewMeditation,
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: Colors.grey.shade300,
+                        width: 1,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.1),
+                          blurRadius: 2,
+                          offset: const Offset(0, 1),
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.1),
-                            blurRadius: 2,
-                            offset: const Offset(0, 1),
-                          ),
-                        ],
-                      ),
-                      child: const Text(
-                        '📄',
-                        style: TextStyle(fontSize: 16),
-                      ),
+                      ],
+                    ),
+                    child: const Text(
+                      '📄',
+                      style: TextStyle(fontSize: 16),
                     ),
                   ),
                 ),
-            ],
-          ),
-        ),
-      );
-    }).toList();
-  }
-
-  Widget _buildEsvView(List<BibleReading> readings) {
-    return ListView(
-      controller: _scrollController,
-      padding: const EdgeInsets.all(20),
-      children: [
-        _buildSummary(),
-
-        // 각 읽기 계획에 대해 콘텐츠 생성
-        for (var reading in readings) ...[
-          // 각 장별로 분리하여 표시
-          for (int chapter = reading.startChapter; chapter <= reading.endChapter; chapter++) ...[
-            // 책 제목 + Chapter
-            Padding(
-              padding: EdgeInsets.only(
-                bottom: 20,
-                top: chapter == reading.startChapter ? 0 : 30,
               ),
-              child: Text(
-                '${reading.fullNameEng} ${_getChapterText(reading.bookEng, chapter, isEnglish: true)}${_getVerseRangeText(reading, isEnglish: true)}',
-                style: TextStyle(
-                  fontSize: widget.titleFontSize,
-                  fontWeight: FontWeight.bold,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ),
-
-            // 해당 장의 구절들
-            ..._buildEsvChapterVerses(reading, chapter),
           ],
-
-          // 읽기 계획이 여러 개인 경우 구분선 추가
-          if (readings.length > 1 && reading != readings.last)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 30),
-              child: Divider(
-                color: Colors.grey.shade300,
-                thickness: 2,
-              ),
-            ),
-        ],
-
-        // 완료 버튼
-        _buildCompletionButton(),
-      ],
-    );
-  }
-
-  List<Widget> _buildEsvChapterVerses(BibleReading reading, int chapter) {
-    final verses = BibleService().getEsvVerses(
-      reading.bookEng,
-      chapter,
-      chapter,
-      verseRange: reading.verseRange,
-    );
-
-    final koreanVerses = BibleService().getVerses(
-      reading.book,
-      chapter,
-      chapter,
-      verseRange: reading.verseRange,
-    );
-
-    return verses.map((verse) {
-      final koreanVerse = koreanVerses.firstWhere(
-            (v) => v.chapter == verse.chapter && v.verseNumber == verse.verseNumber,
-        orElse: () => Verse(book: '', chapter: 0, verseNumber: 0, text: ''),
-      );
-
-      final key = koreanVerse.key;
-      final isSelected = widget.selectedVerses.contains(key);
-      final highlightKey = '${reading.book}-${verse.chapter}-${verse.verseNumber}';
-      final highlightColor = widget.highlightedVerses[highlightKey];
-
-      return GestureDetector(
-        onTap: () => widget.onVerseToggle(key),
-        onLongPress: highlightColor != null
-            ? () => widget.onMeditationView?.call(reading.book, verse.chapter, verse.verseNumber)
-            : null,
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 2),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? Colors.blue.withOpacity(0.1)
-                : (highlightColor != null
-                ? (MeditationColors.getColor(highlightColor) ?? Colors.grey).withOpacity(0.2)
-                : Colors.transparent),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: isSelected
-                  ? Colors.blue
-                  : (highlightColor != null
-                  ? (MeditationColors.getColor(highlightColor) ?? Colors.grey)
-                  : Colors.transparent),
-              width: isSelected ? 2 : 1,
-            ),
-          ),
-          child: Stack(
-            children: [
-              // 구절 텍스트
-              Padding(
-                padding: highlightColor != null
-                    ? const EdgeInsets.only(right: 30)
-                    : EdgeInsets.zero,
-                child: RichText(
-                  text: TextSpan(
-                    children: [
-                      TextSpan(
-                        text: '${verse.verseNumber}. ',
-                        style: TextStyle(
-                          fontSize: widget.bodyFontSize,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.blue.shade600,
-                        ),
-                      ),
-                      TextSpan(
-                        text: verse.text,
-                        style: TextStyle(
-                          fontSize: widget.bodyFontSize,
-                          height: 1.6,
-                          color: Colors.black87,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              // 묵상 아이콘
-              if (highlightColor != null)
-                Positioned(
-                  top: 0,
-                  right: 0,
-                  child: GestureDetector(
-                    onTap: () => widget.onMeditationView?.call(reading.book, verse.chapter, verse.verseNumber),
-                    child: Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: Colors.grey.shade300,
-                          width: 1,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.1),
-                            blurRadius: 2,
-                            offset: const Offset(0, 1),
-                          ),
-                        ],
-                      ),
-                      child: const Text(
-                        '📄',
-                        style: TextStyle(fontSize: 16),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
         ),
-      );
-    }).toList();
+      ),
+    );
   }
 
-  Widget _buildCompareView(List<BibleReading> readings) {
-    return ListView(
-      controller: _scrollController,
-      padding: const EdgeInsets.all(20),
-      children: [
-        _buildSummary(),
-
-        // 각 읽기 계획에 대해 콘텐츠 생성
-        for (var reading in readings) ...[
-          // 각 장별로 분리하여 표시
-          for (int chapter = reading.startChapter; chapter <= reading.endChapter; chapter++) ...[
-            // 책 제목 (한글 + 영문)
-            Padding(
-              padding: EdgeInsets.only(
-                bottom: 8,
-                top: chapter == reading.startChapter ? 0 : 30,
-              ),
-              child: Text(
-                '${reading.fullName} ${_getChapterText(reading.book, chapter)}${_getVerseRangeText(reading)}',
-                style: TextStyle(
-                  fontSize: widget.titleFontSize,
-                  fontWeight: FontWeight.bold,
-                ),
-                textAlign: TextAlign.center,
-              ),
+  Widget _buildVerseText(
+    int number,
+    String text, {
+    required double numberSize,
+    required double textSize,
+    required Color numberColor,
+    required Color textColor,
+    required double height,
+    required Locale? locale,
+  }) {
+    return RichText(
+      text: TextSpan(
+        children: [
+          TextSpan(
+            text: '$number. ',
+            style: TextStyle(
+              fontSize: numberSize,
+              fontWeight: FontWeight.bold,
+              color: numberColor,
             ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 15),
-              child: Text(
-                '${reading.fullNameEng} ${_getChapterText(reading.bookEng, chapter, isEnglish: true)}${_getVerseRangeText(reading, isEnglish: true)}',
-                style: TextStyle(
-                  fontSize: widget.titleFontSize - 2,
-                  fontWeight: FontWeight.w500,
-                  color: Colors.grey.shade600,
-                ),
-                textAlign: TextAlign.center,
-              ),
+          ),
+          TextSpan(
+            text: text,
+            style: TextStyle(
+              fontSize: textSize,
+              height: height,
+              color: textColor,
+              locale: locale,
             ),
-
-            // 해당 장의 구절들
-            ..._buildCompareChapterVerses(reading, chapter),
-          ],
-
-          // 읽기 계획이 여러 개인 경우 구분선 추가
-          if (readings.length > 1 && reading != readings.last)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 30),
-              child: Divider(
-                color: Colors.grey.shade300,
-                thickness: 2,
-              ),
-            ),
+          ),
         ],
-
-        // 완료 버튼
-        _buildCompletionButton(),
-      ],
+      ),
     );
-  }
-
-  List<Widget> _buildCompareChapterVerses(BibleReading reading, int chapter) {
-    final koreanVerses = BibleService().getVerses(
-      reading.book,
-      chapter,
-      chapter,
-      verseRange: reading.verseRange,
-    );
-
-    final esvVerses = BibleService().getEsvVerses(
-      reading.bookEng,
-      chapter,
-      chapter,
-      verseRange: reading.verseRange,
-    );
-
-    return koreanVerses.map((koreanVerse) {
-      final esvVerse = esvVerses.firstWhere(
-            (v) => v.chapter == koreanVerse.chapter && v.verseNumber == koreanVerse.verseNumber,
-        orElse: () => Verse(book: '', chapter: 0, verseNumber: 0, text: ''),
-      );
-
-      final key = koreanVerse.key;
-      final isSelected = widget.selectedVerses.contains(key);
-      final highlightKey = '${koreanVerse.book}-${koreanVerse.chapter}-${koreanVerse.verseNumber}';
-      final highlightColor = widget.highlightedVerses[highlightKey];
-
-      return GestureDetector(
-        onTap: () => widget.onVerseToggle(key),
-        onLongPress: highlightColor != null
-            ? () => widget.onMeditationView?.call(koreanVerse.book, koreanVerse.chapter, koreanVerse.verseNumber)
-            : null,
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? Colors.blue.withOpacity(0.1)
-                : (highlightColor != null
-                ? (MeditationColors.getColor(highlightColor) ?? Colors.grey).withOpacity(0.2)
-                : Colors.transparent),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: isSelected
-                  ? Colors.blue
-                  : (highlightColor != null
-                  ? (MeditationColors.getColor(highlightColor) ?? Colors.grey)
-                  : Colors.transparent),
-              width: isSelected ? 2 : 1,
-            ),
-          ),
-          child: Stack(
-            children: [
-              // 구절 내용
-              Padding(
-                padding: highlightColor != null
-                    ? const EdgeInsets.only(right: 30)
-                    : EdgeInsets.zero,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // 한글 구절
-                    RichText(
-                      text: TextSpan(
-                        children: [
-                          TextSpan(
-                            text: '${koreanVerse.verseNumber}. ',
-                            style: TextStyle(
-                              fontSize: widget.bodyFontSize,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.blue.shade600,
-                            ),
-                          ),
-                          TextSpan(
-                            text: koreanVerse.text,
-                            style: TextStyle(
-                              fontSize: widget.bodyFontSize,
-                              height: 1.4,
-                              color: Colors.black87,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (esvVerse.text.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      // const Divider(height: ),
-                      const SizedBox(height: 2),
-                      // 영문 구절
-                      RichText(
-                        text: TextSpan(
-                          children: [
-                            TextSpan(
-                              text: '${esvVerse.verseNumber}. ',
-                              style: TextStyle(
-                                fontSize: widget.bodyFontSize - 2,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.grey.shade600,
-                              ),
-                            ),
-                            TextSpan(
-                              text: esvVerse.text,
-                              style: TextStyle(
-                                fontSize: widget.bodyFontSize - 1,
-                                height: 1.4,
-                                color: Colors.grey.shade700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              // 묵상 아이콘
-              if (highlightColor != null)
-                Positioned(
-                  top: 0,
-                  right: 0,
-                  child: GestureDetector(
-                    onTap: () => widget.onMeditationView?.call(koreanVerse.book, koreanVerse.chapter, koreanVerse.verseNumber),
-                    child: Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: Colors.grey.shade300,
-                          width: 1,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.1),
-                            blurRadius: 2,
-                            offset: const Offset(0, 1),
-                          ),
-                        ],
-                      ),
-                      child: const Text(
-                        '📄',
-                        style: TextStyle(fontSize: 16),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      );
-    }).toList();
   }
 }

@@ -24,7 +24,7 @@ Proclaim은 성경읽기표를 기반으로 한 체계적인 성경 읽기와 �
 - 📅 **말씀 통독**: 맥체인 성경읽기표의 하루 네 본문을 한 페이지에서 이어 읽기
 - 💬 **오늘의 본문 공유**: 카카오톡에 붙여넣을 본문 안내를 한 번에 복사
 - 🌙 **한 달 통독**: 30일 시편·구약·신약 통독과 진도 표시
-- 🌐 **다국어 지원**: 한글 개역개정, 영문 ESV, 역본 대조
+- 🌐 **다국어 지원**: 한글 개역개정, 영문 ESV, 일본어 口語訳, 역본 대조
 - ✍️ **묵상 기록**: 구절별 하이라이트 및 개인 묵상 작성
 - 📱 **홈 화면 추가**: 휴대폰 홈 화면에 앱 아이콘으로 추가 가능
 - 🔐 **소셜 로그인**: Google, 카카오 로그인 지원
@@ -62,7 +62,7 @@ Proclaim은 성경읽기표를 기반으로 한 체계적인 성경 읽기와 �
 - 하이라이트된 구절 길게 눌러 묵상 확인
 
 ### 6. ⚙️ 사용자 설정
-- 한글/영문/대조 역본 전환
+- 번역 선택: **기준 역본**과 함께 볼 **비교 역본**을 따로 선택 (비교 역본은 없음 가능)
 - 책 이름/본문 글씨 크기 조절
 - **저장**과 **로그아웃** 버튼은 창 아래에 고정되어 항상 보임
 
@@ -106,8 +106,8 @@ proclaim-app/
 │   │   ├── reading_calendar_dialog.dart # 한 달 통독 진도 달력
 │   │   ├── date_picker_dialog.dart      # 날짜 선택
 │   │   ├── bible_selection_dialog.dart  # 성경 책/장 선택
-│   │   ├── translation_dialog.dart      # 역본 선택
-│   │   ├── copy_dialog.dart      # 구절 복사 형식 선택 (한글/영문/대조)
+│   │   ├── translation_dialog.dart      # 번역 선택 (기준 역본/비교 역본)
+│   │   ├── copy_dialog.dart      # 구절을 복사할 역본 선택
 │   │   ├── verse_selection_dialog.dart  # 묵상할 구절 선택
 │   │   ├── color_selection_dialog.dart  # 하이라이트 색상 선택
 │   │   ├── highlight_options_dialog.dart   # 하이라이트한 구절 메뉴
@@ -117,12 +117,14 @@ proclaim-app/
 │   ├── services/                 # 비즈니스 로직
 │   │   ├── bible_service.dart    # 성경 본문·읽기표 불러오기
 │   │   ├── reading_plan.dart     # 본문 표기 해석, 본문 안내문 작성
+│   │   ├── verse_copy.dart       # 선택한 구절을 복사용 글로 정리
 │   │   ├── auth_service.dart     # 인증 관리
 │   │   ├── meditation_service.dart  # 묵상 관리
 │   │   └── preferences_service.dart # 설정 관리
 │   ├── models/                   # 데이터 모델
 │   │   ├── bible_book.dart
 │   │   ├── bible_reading.dart
+│   │   ├── bible_version.dart    # 역본 목록, 번역 선택
 │   │   └── meditation.dart
 │   └── config/                   # 설정 파일
 │       ├── app_colors.dart       # 로그인·시작 화면 색상
@@ -133,12 +135,14 @@ proclaim-app/
 ├── assets/                       # 리소스
 │   ├── bible.json                # 한글 성경 (개역개정)
 │   ├── bible_esv.json            # 영문 성경 (ESV)
+│   ├── bible_ja.json             # 일본어 성경 (口語訳, 고른 사람만 내려받음)
 │   ├── qtin_plan.csv             # 큐티인 본문 (시트를 못 읽을 때 사용)
 │   ├── mcheyne_plan.csv          # 맥체인 읽기표 (시트를 못 읽을 때 사용)
 │   ├── fonts/                    # 구글 로그인 버튼 글꼴
 │   └── images/                   # 앱 로고, 구글 로고
 ├── test/
-│   └── reading_plan_test.dart    # 읽기표·안내문 테스트
+│   ├── reading_plan_test.dart    # 읽기표·안내문 테스트
+│   └── bible_version_test.dart   # 역본·번역 선택·복사 테스트
 ├── web/                          # 웹 설정
 │   ├── index.html
 │   ├── icons/                    # 앱 아이콘
@@ -206,7 +210,7 @@ flutter build web --release --base-href "/proclaim-app/"
 
 6. **테스트**
 ```bash
-flutter test test/reading_plan_test.dart
+flutter test test/reading_plan_test.dart test/bible_version_test.dart
 ```
 
 ---
@@ -357,6 +361,7 @@ static const double defaultBodySize = 20.0;
 - **성경 텍스트**: 
   - 한글: 대한성서공회 개역개정
   - 영문: ESV (English Standard Version)
+  - 일본어: 聖書 口語訳 (日本聖書協会)
 - **읽기표**: 맥체인 성경읽기표, 큐티인 본문 일정
 - **글꼴**: Google Sans (SIL Open Font License, `assets/fonts/GoogleSans-OFL.txt`)
 

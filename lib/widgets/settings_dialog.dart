@@ -12,14 +12,16 @@
 
 import 'package:flutter/material.dart';
 import 'translation_dialog.dart';
+import '../models/bible_version.dart';
+import '../services/bible_service.dart';
 import '../services/auth_service.dart';
 import '../screens/login_screen.dart';
 
 class SettingsDialog extends StatefulWidget {
-  final Translation currentTranslation;
+  final TranslationSetting currentTranslation;
   final double currentTitleFontSize;
   final double currentBodyFontSize;
-  final Function(Translation) onTranslationChanged;
+  final Function(TranslationSetting) onTranslationChanged;
   final Function(double titleSize, double bodySize) onFontSizeChanged;
 
   const SettingsDialog({
@@ -38,8 +40,10 @@ class SettingsDialog extends StatefulWidget {
 class _SettingsDialogState extends State<SettingsDialog> {
   late double _titleFontSize;
   late double _bodyFontSize;
-  late Translation _selectedTranslation;
+  late TranslationSetting _selectedTranslation;
   final AuthService _authService = AuthService();
+  bool _isSaving = false;
+  String? _saveError;
 
   // 기본값
   static const double DEFAULT_TITLE_SIZE = 24.0;
@@ -63,19 +67,8 @@ class _SettingsDialogState extends State<SettingsDialog> {
     setState(() {
       _titleFontSize = DEFAULT_TITLE_SIZE;
       _bodyFontSize = DEFAULT_BODY_SIZE;
-      _selectedTranslation = Translation.korean;
+      _selectedTranslation = TranslationSetting.defaults;
     });
-  }
-
-  String _getTranslationLabel(Translation translation) {
-    switch (translation) {
-      case Translation.korean:
-        return '개역개정';
-      case Translation.esv:
-        return 'ESV';
-      case Translation.compare:
-        return '역본대조';
-    }
   }
 
   void _showTranslationDialog() {
@@ -92,7 +85,23 @@ class _SettingsDialogState extends State<SettingsDialog> {
     );
   }
 
-  void _saveSettings() {
+  Future<void> _saveSettings() async {
+    // 처음 쓰는 역본은 내려받은 뒤에 적용한다
+    setState(() {
+      _isSaving = true;
+      _saveError = null;
+    });
+    try {
+      await BibleService().ensureLoaded(_selectedTranslation.versions);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _saveError = '역본을 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 눌러주세요.';
+      });
+      return;
+    }
+    if (!mounted) return;
     widget.onTranslationChanged(_selectedTranslation);
     widget.onFontSizeChanged(_titleFontSize, _bodyFontSize);
     Navigator.pop(context);
@@ -215,7 +224,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              _getTranslationLabel(_selectedTranslation),
+                              _selectedTranslation.label,
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w500,
@@ -341,6 +350,15 @@ class _SettingsDialogState extends State<SettingsDialog> {
               ),
             ),
 
+            if (_saveError != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+                child: Text(
+                  _saveError!,
+                  style: const TextStyle(fontSize: 13, color: Colors.red),
+                ),
+              ),
+
             // 저장·로그아웃 (고정): 스크롤하지 않아도 항상 보인다
             Container(
               padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
@@ -375,14 +393,14 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: ElevatedButton(
-                      onPressed: _saveSettings,
+                      onPressed: _isSaving ? null : _saveSettings,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.blue,
                         foregroundColor: Colors.white,
                         padding: _buttonPadding,
                         shape: _buttonShape,
                       ),
-                      child: _buttonLabel('저장'),
+                      child: _buttonLabel(_isSaving ? '불러오는 중' : '저장'),
                     ),
                   ),
                 ],

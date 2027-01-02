@@ -7,7 +7,7 @@
  * 1. 큐티인·맥체인 본문표 로딩 (Google Sheets 'QTin'·'MCheyne' 탭, 앱에 포함된 CSV가 백업)
  * 2. 성경 본문 로딩 (GitHub JSON → Assets 백업)
  * 3. 날짜별 읽기 계획 조회
- * 4. 성경 본문 조회 (한글/영어/비교)
+ * 4. 역본별 성경 본문 조회 (개역개정/ESV/口語訳)
  * 5. 선택된 구절 포맷팅 (복사 기능용)
  * 
  * 데이터 소스 우선순위:
@@ -28,16 +28,34 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 // import 'package:csv/csv.dart';  ← 이 줄 삭제!
 import '../models/bible_reading.dart';
+import '../models/bible_version.dart';
 import '../config/secrets.dart';
 import 'reading_plan.dart';
+import 'verse_copy.dart';
+
+/// 한 절을 기준 역본과 비교 역본으로 나란히 담은 줄. 없는 본문은 빈 글자.
+class VerseRow {
+  final int number;
+  final String baseText;
+  final String compareText;
+
+  const VerseRow(this.number, this.baseText, this.compareText);
+}
 
 class BibleService {
   static final BibleService _instance = BibleService._internal();
   factory BibleService() => _instance;
   BibleService._internal();
 
-  Map<String, dynamic>? _bibleData;
-  Map<String, dynamic>? _bibleEsvData;
+  // 역본별 본문 (책 → 장 → 절 → 글)
+  final Map<BibleVersion, Map<String, dynamic>> _bibles = {};
+  final Map<BibleVersion, Future<void>> _loading = {};
+  static const Map<BibleVersion, String> _bibleAssets = {
+    BibleVersion.korean: 'assets/bible.json',
+    BibleVersion.esv: 'assets/bible_esv.json',
+    BibleVersion.japanese: 'assets/bible_ja.json',
+  };
+
   // 큐티인 본문 (yyyy-MM-dd → "열왕기상 1:1-10")
   static const String _qtSheet = 'QTin';
   final Map<String, String> _qtPlan = {};
@@ -51,10 +69,17 @@ class BibleService {
   List<BibleReading>? _monthlyReadingData;
   List<BibleReading>? _monthlyPsalmsData;
 
-  Future<void> initialize() async {
+  /// [translation]은 저장된 번역 선택. 개역개정과 ESV는 항상 불러오고,
+  /// 그 밖의 역본은 파일이 커서 쓰는 사람만 내려받는다.
+  Future<void> initialize({
+    TranslationSetting translation = TranslationSetting.defaults,
+  }) async {
     print('🚀 Initializing Bible Service...');
 
     final plansLoading = Future.wait([_loadQtPlan(), _loadMcheynePlan()]);
+    final extraLoading = ensureLoaded(translation.versions
+            .where((v) => v != BibleVersion.korean && v != BibleVersion.esv))
+        .catchError((e) => print('⚠️ 추가 역본 로딩 실패: $e'));
 
     try {
       await _loadBibleFromGitHub();
@@ -65,7 +90,34 @@ class BibleService {
       await _loadBibleFromAssets();
     }
 
-    await plansLoading;
+    await Future.wait([plansLoading, extraLoading]);
+  }
+
+  // ===== 역본 =====
+
+  bool isLoaded(BibleVersion version) => _bibles.containsKey(version);
+
+  /// 아직 없는 역본을 내려받는다. 실패하면 오류를 던지고, 다시 부르면 재시도한다.
+  Future<void> ensureLoaded(Iterable<BibleVersion> versions) => Future.wait([
+        for (final v in versions)
+          if (!isLoaded(v))
+            // remove의 결과(자기 자신)를 돌려주면 끝나지 않으므로 {}로 감싼다
+            _loading[v] ??= _loadBibleAsset(v).whenComplete(() {
+              _loading.remove(v);
+            }),
+      ]);
+
+  Future<void> _loadBibleAsset(BibleVersion version) async {
+    final text = await rootBundle.loadString(_bibleAssets[version]!, cache: false);
+    _bibles[version] = json.decode(text) as Map<String, dynamic>;
+  }
+
+  /// 불러오지 못한 역본을 뺀 번역 선택 (빈 화면 방지)
+  TranslationSetting usable(TranslationSetting setting) {
+    final versions = setting.versions.where(isLoaded).toList();
+    if (versions.isEmpty) return TranslationSetting.defaults;
+    return TranslationSetting(
+        versions.first, versions.length > 1 ? versions[1] : null);
   }
 
   // ===== 큐티인 본문 =====
@@ -334,10 +386,10 @@ class BibleService {
     await _downloadFileWithCache(Secrets.BIBLE_ESV_JSON_URL, esvJsonPath, 'bible_esv.json');
 
     final jsonString = await File(jsonPath).readAsString();
-    _bibleData = json.decode(jsonString);
+    _bibles[BibleVersion.korean] = json.decode(jsonString);
 
     final esvJsonString = await File(esvJsonPath).readAsString();
-    _bibleEsvData = json.decode(esvJsonString);
+    _bibles[BibleVersion.esv] = json.decode(esvJsonString);
     _cleanEsvQuotes();
   }
 
@@ -369,18 +421,15 @@ class BibleService {
   // ===== Assets에서 로드 (백업) =====
 
   Future<void> _loadBibleFromAssets() async {
-    final bibleJson = await rootBundle.loadString('assets/bible.json');
-    _bibleData = json.decode(bibleJson);
-
-    final esvJson = await rootBundle.loadString('assets/bible_esv.json');
-    _bibleEsvData = json.decode(esvJson);
+    await Future.wait([
+      _loadBibleAsset(BibleVersion.korean),
+      _loadBibleAsset(BibleVersion.esv),
+    ]);
     _cleanEsvQuotes();
   }
 
   void _cleanEsvQuotes() {
-    if (_bibleEsvData == null) return;
-
-    _bibleEsvData!.forEach((book, chapters) {
+    _bibles[BibleVersion.esv]?.forEach((book, chapters) {
       if (chapters is Map<String, dynamic>) {
         chapters.forEach((chapter, verses) {
           if (verses is Map<String, dynamic>) {
@@ -413,355 +462,97 @@ class BibleService {
     return [];
   }
 
-  List<Verse> getVerses(String book, int startChapter, int endChapter, {String? verseRange}) {
-    print('getVerses called: book=$book, chapters=$startChapter-$endChapter, verseRange=$verseRange');
+  /// 한 역본의 본문을 절 순서대로 가져온다. [book]은 역본과 상관없이 한글 약자.
+  List<Verse> getVerses(
+    String book,
+    int startChapter,
+    int endChapter, {
+    String? verseRange,
+    BibleVersion version = BibleVersion.korean,
+  }) {
+    final verses = <Verse>[];
+    final bookData =
+        _bibles[version]?[version.bookKey(book.trim())] as Map<String, dynamic>?;
+    if (bookData == null) return verses;
 
-    final List<Verse> verses = [];
-
-    if (_bibleData == null || _bibleData![book] == null) return verses;
-
-    final bookData = _bibleData![book] as Map<String, dynamic>;
-
-    int? startVerse;
-    int? endVerse;
-    if (verseRange != null && verseRange.contains('-')) {
-      final parts = verseRange.split('-');
-      startVerse = int.tryParse(parts[0].trim());
-      endVerse = int.tryParse(parts[1].trim());
-    }
+    final ends = verseRange?.split('-') ?? const [];
+    final from = ends.length == 2 ? int.tryParse(ends[0].trim()) : null;
+    final to = ends.length == 2 ? int.tryParse(ends[1].trim()) : null;
+    bool inRange(int verse) =>
+        from == null || to == null || (verse >= from && verse <= to);
 
     for (int chapter = startChapter; chapter <= endChapter; chapter++) {
-      final chapterKey = chapter.toString();
-      if (bookData[chapterKey] == null) continue;
+      final chapterData = bookData['$chapter'] as Map<String, dynamic>?;
+      if (chapterData == null) continue;
 
-      final chapterData = bookData[chapterKey] as Map<String, dynamic>;
-
-      chapterData.forEach((verseKey, verseText) {
-        try {
-          if (verseKey.contains('-')) {
-            final parts = verseKey.split('-');
-            final verseStart = int.parse(parts[0].trim());
-            final verseEnd = int.parse(parts[1].trim());
-
-            if (startVerse != null && endVerse != null) {
-              if (verseStart < startVerse || verseStart > endVerse) {
-                return;
-              }
-            }
-
-            verses.add(Verse(
-              book: book,
-              chapter: chapter,
-              verseNumber: verseStart,
-              text: verseText.toString(),
-            ));
-
-            for (int v = verseStart + 1; v <= verseEnd; v++) {
-              if (startVerse != null && endVerse != null) {
-                if (v < startVerse || v > endVerse) continue;
-              }
-              verses.add(Verse(
-                book: book,
-                chapter: chapter,
-                verseNumber: v,
-                text: '($verseStart절에 포함)',
-              ));
-            }
-          } else {
-            final verseNum = int.parse(verseKey);
-
-            if (startVerse != null && endVerse != null) {
-              if (verseNum < startVerse || verseNum > endVerse) {
-                return;
-              }
-            }
-
-            verses.add(Verse(
-              book: book,
-              chapter: chapter,
-              verseNumber: verseNum,
-              text: verseText.toString(),
-            ));
-          }
-        } catch (e) {
-          print('Error parsing verse $book $chapter:$verseKey - $e');
+      chapterData.forEach((verseKey, text) {
+        // "4-5"처럼 두 절 이상이 한 절로 묶인 본문도 있다
+        final numbers = verseKey.split('-').map((n) => int.tryParse(n.trim()));
+        final start = numbers.first;
+        final end = numbers.last;
+        if (start == null || end == null) {
+          print('절 번호를 읽을 수 없음: $book $chapter:$verseKey');
+          return;
+        }
+        // 묶인 절은 읽을 범위의 첫 절에 본문을, 나머지 절에 안내를 넣는다
+        int? textAt;
+        for (int v = start; v <= end; v++) {
+          if (!inRange(v)) continue;
+          textAt ??= v;
+          verses.add(Verse(
+            book: book,
+            chapter: chapter,
+            verseNumber: v,
+            text: v == textAt ? text.toString() : version.includedIn(textAt),
+          ));
         }
       });
     }
 
-    verses.sort((a, b) {
-      if (a.chapter != b.chapter) {
-        return a.chapter.compareTo(b.chapter);
-      }
-      return a.verseNumber.compareTo(b.verseNumber);
-    });
-
+    verses.sort((a, b) => a.chapter != b.chapter
+        ? a.chapter.compareTo(b.chapter)
+        : a.verseNumber.compareTo(b.verseNumber));
     return verses;
   }
 
-  List<Verse> getEsvVerses(String bookEng, int startChapter, int endChapter, {String? verseRange}) {
-    print('getEsvVerses called: bookEng=$bookEng, chapters=$startChapter-$endChapter, verseRange=$verseRange');
-    
-    // Book(ENG) 값 정리 (공백, 탭 제거)
-    String cleanedBook = bookEng.trim();
-    print('  Cleaned bookEng: "$bookEng" → "$cleanedBook"');
-    
-    final List<Verse> verses = [];
-
-    if (_bibleEsvData == null) {
-      print('  ❌ ESV data not loaded');
-      return verses;
-    }
-    
-    if (_bibleEsvData![cleanedBook] == null) {
-      print('  ❌ Book not found in ESV data: $cleanedBook');
-      print('  Available keys sample: ${_bibleEsvData!.keys.take(10).join(", ")}');
-      return verses;
-    }
-
-    final bookData = _bibleEsvData![cleanedBook] as Map<String, dynamic>;
-    print('  ✓ Found book with ${bookData.length} chapters');
-
-    int? startVerse;
-    int? endVerse;
-    if (verseRange != null && verseRange.contains('-')) {
-      final parts = verseRange.split('-');
-      startVerse = int.tryParse(parts[0].trim());
-      endVerse = int.tryParse(parts[1].trim());
-    }
-
-    for (int chapter = startChapter; chapter <= endChapter; chapter++) {
-      final chapterKey = chapter.toString();
-      
-      if (bookData[chapterKey] == null) {
-        print('  ⚠️ Chapter not found: $chapterKey');
-        continue;
-      }
-
-      final chapterData = bookData[chapterKey] as Map<String, dynamic>;
-
-      chapterData.forEach((verseKey, verseText) {
-        try {
-          if (verseKey.contains('-')) {
-            final parts = verseKey.split('-');
-            final verseStart = int.parse(parts[0].trim());
-            final verseEnd = int.parse(parts[1].trim());
-
-            if (startVerse != null && endVerse != null) {
-              if (verseStart < startVerse || verseStart > endVerse) {
-                return;
-              }
-            }
-
-            verses.add(Verse(
-              book: cleanedBook,
-              chapter: chapter,
-              verseNumber: verseStart,
-              text: verseText.toString(),
-            ));
-
-            for (int v = verseStart + 1; v <= verseEnd; v++) {
-              if (startVerse != null && endVerse != null) {
-                if (v < startVerse || v > endVerse) continue;
-              }
-              verses.add(Verse(
-                book: cleanedBook,
-                chapter: chapter,
-                verseNumber: v,
-                text: '(Included in verse $verseStart)',
-              ));
-            }
-          } else {
-            final verseNum = int.parse(verseKey);
-
-            if (startVerse != null && endVerse != null) {
-              if (verseNum < startVerse || verseNum > endVerse) {
-                return;
-              }
-            }
-
-            verses.add(Verse(
-              book: cleanedBook,
-              chapter: chapter,
-              verseNumber: verseNum,
-              text: verseText.toString(),
-            ));
-          }
-        } catch (e) {
-          print('Error parsing verse $cleanedBook $chapter:$verseKey - $e');
-        }
-      });
-    }
-
-    verses.sort((a, b) {
-      if (a.chapter != b.chapter) {
-        return a.chapter.compareTo(b.chapter);
-      }
-      return a.verseNumber.compareTo(b.verseNumber);
-    });
-
-    print('  ✓ Found ${verses.length} verses');
-    return verses;
+  /// 한 장을 번역 선택에 맞춰 절마다 한 줄로 묶는다.
+  /// 역본마다 절 구분이 다른 장이 있어, 한쪽에만 있는 절도 빠뜨리지 않는다.
+  List<VerseRow> getVerseRows(
+    TranslationSetting translation,
+    String book,
+    int chapter, {
+    String? verseRange,
+  }) {
+    Map<int, String> texts(BibleVersion? version) => version == null
+        ? const {}
+        : {
+            for (final v in getVerses(book, chapter, chapter,
+                verseRange: verseRange, version: version))
+              v.verseNumber: v.text,
+          };
+    final base = texts(translation.base);
+    final compare = {...texts(translation.compare)}
+      // ESV에서 본문 없이 각주 표시만 있는 절
+      ..removeWhere((n, text) => !base.containsKey(n) && text == 'See Footnote');
+    final numbers = {...base.keys, ...compare.keys}.toList()..sort();
+    return [
+      for (final n in numbers) VerseRow(n, base[n] ?? '', compare[n] ?? ''),
+    ];
   }
 
-  String formatSelectedVerses(List<SelectedVerse> verses) {
-    if (verses.isEmpty) return '';
-
-    // 정렬 제거 - 사용자가 선택한 순서 그대로 유지
-    // verses.sort(...); ← 이 부분 삭제!
-
-    final StringBuffer buffer = StringBuffer();
-    String? lastBook;
-    int? lastChapter;
-    int? rangeEnd;
-    List<SelectedVerse> currentRange = [];
-
-    void writeRange() {
-      if (currentRange.isEmpty) return;
-
-      final first = currentRange.first;
-      final last = currentRange.last;
-
-      if (currentRange.length == 1) {
-        buffer.writeln('[${first.book} ${first.chapter}:${first.verseNumber}]');
-        buffer.writeln('${first.verseNumber}. ${first.text}');
-      } else {
-        buffer.writeln(
-            '[${first.book} ${first.chapter}:${first.verseNumber}-${last.verseNumber}]');
-        for (var verse in currentRange) {
-          buffer.writeln('${verse.verseNumber}. ${verse.text}');
-        }
-      }
-      buffer.writeln();
+  /// 절 하나의 본문. 그 역본에 없는 절이면 빈 글자.
+  String verseText(BibleVersion version, VerseRef ref) {
+    for (final v
+        in getVerses(ref.book, ref.chapter, ref.chapter, version: version)) {
+      if (v.verseNumber == ref.verse) return v.text;
     }
-
-    for (var verse in verses) {
-      if (lastBook != verse.book || lastChapter != verse.chapter) {
-        writeRange();
-        currentRange = [verse];
-        lastBook = verse.book;
-        lastChapter = verse.chapter;
-        rangeEnd = verse.verseNumber;
-      } else if (rangeEnd != null && verse.verseNumber == rangeEnd + 1) {
-        currentRange.add(verse);
-        rangeEnd = verse.verseNumber;
-      } else {
-        writeRange();
-        currentRange = [verse];
-        rangeEnd = verse.verseNumber;
-      }
-    }
-
-    writeRange();
-
-    return buffer.toString().trim();
+    return '';
   }
 
-  String formatSelectedVersesEsv(List<SelectedVerseEsv> verses) {
-    if (verses.isEmpty) return '';
-
-    // 정렬 제거 - 사용자가 선택한 순서 그대로 유지
-    // verses.sort(...); ← 이 부분 삭제!
-
-    final StringBuffer buffer = StringBuffer();
-    String? lastBook;
-    int? lastChapter;
-    int? rangeEnd;
-    List<SelectedVerseEsv> currentRange = [];
-
-    void writeRange() {
-      if (currentRange.isEmpty) return;
-
-      final first = currentRange.first;
-      final last = currentRange.last;
-
-      if (currentRange.length == 1) {
-        buffer.writeln('[${first.bookEng} ${first.chapter}:${first.verseNumber}]');
-        buffer.writeln('${first.verseNumber}. ${first.text}');
-      } else {
-        buffer.writeln(
-            '[${first.bookEng} ${first.chapter}:${first.verseNumber}-${last.verseNumber}]');
-        for (var verse in currentRange) {
-          buffer.writeln('${verse.verseNumber}. ${verse.text}');
-        }
-      }
-      buffer.writeln();
-    }
-
-    for (var verse in verses) {
-      if (lastBook != verse.bookEng || lastChapter != verse.chapter) {
-        writeRange();
-        currentRange = [verse];
-        lastBook = verse.bookEng;
-        lastChapter = verse.chapter;
-        rangeEnd = verse.verseNumber;
-      } else if (rangeEnd != null && verse.verseNumber == rangeEnd + 1) {
-        currentRange.add(verse);
-        rangeEnd = verse.verseNumber;
-      } else {
-        writeRange();
-        currentRange = [verse];
-        rangeEnd = verse.verseNumber;
-      }
-    }
-
-    writeRange();
-
-    return buffer.toString().trim();
-  }
-
-  String formatSelectedVersesCompare(List<SelectedVerseCompare> verses) {
-    if (verses.isEmpty) return '';
-
-    // 정렬 제거 - 사용자가 선택한 순서 그대로 유지
-    // verses.sort(...); ← 이 부분 삭제!
-
-    final StringBuffer buffer = StringBuffer();
-    String? lastBook;
-    int? lastChapter;
-    int? rangeEnd;
-    List<SelectedVerseCompare> currentRange = [];
-
-    void writeRange() {
-      if (currentRange.isEmpty) return;
-
-      final first = currentRange.first;
-      final last = currentRange.last;
-
-      if (currentRange.length == 1) {
-        buffer.writeln('[${first.book} ${first.chapter}:${first.verseNumber}]');
-        buffer.writeln('${first.verseNumber}. ${first.koreanText}');
-        buffer.writeln('${first.verseNumber}. ${first.englishText}');
-      } else {
-        buffer.writeln('[${first.book} ${first.chapter}:${first.verseNumber}-${last.verseNumber}]');
-        for (var verse in currentRange) {
-          buffer.writeln('${verse.verseNumber}. ${verse.koreanText}');
-          buffer.writeln('${verse.verseNumber}. ${verse.englishText}');
-        }
-      }
-      buffer.writeln();
-    }
-
-    for (var verse in verses) {
-      if (lastBook != verse.book || lastChapter != verse.chapter) {
-        writeRange();
-        currentRange = [verse];
-        lastBook = verse.book;
-        lastChapter = verse.chapter;
-        rangeEnd = verse.verseNumber;
-      } else if (rangeEnd != null && verse.verseNumber == rangeEnd + 1) {
-        currentRange.add(verse);
-        rangeEnd = verse.verseNumber;
-      } else {
-        writeRange();
-        currentRange = [verse];
-        rangeEnd = verse.verseNumber;
-      }
-    }
-
-    writeRange();
-
-    return buffer.toString().trim();
+  /// 묵상에 저장할 본문. 개역개정으로 저장하고, 없는 절만 [base]로 채운다.
+  String meditationText(VerseRef ref, BibleVersion base) {
+    final text = verseText(BibleVersion.korean, ref);
+    return text.isNotEmpty ? text : verseText(base, ref);
   }
 
   Future<void> forceRefresh() async {

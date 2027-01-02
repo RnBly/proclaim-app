@@ -8,6 +8,7 @@
 
 import '../models/bible_book.dart';
 import '../models/bible_reading.dart';
+import '../models/bible_version.dart';
 
 /// 본문 한 건 (한 칸에 적힌 표기 하나)
 class QtPassage {
@@ -16,13 +17,28 @@ class QtPassage {
 
   /// 영어 표기 (예: "1 Kings 1:1-10")
   final String labelEng;
+
+  /// 일본어 표기 (예: "列王紀上 1:1-10")
+  final String labelJa;
   final List<BibleReading> readings;
 
   const QtPassage({
     required this.label,
     required this.labelEng,
+    required this.labelJa,
     required this.readings,
   });
+
+  String labelFor(BibleVersion version) {
+    switch (version) {
+      case BibleVersion.korean:
+        return label;
+      case BibleVersion.esv:
+        return labelEng;
+      case BibleVersion.japanese:
+        return labelJa;
+    }
+  }
 }
 
 class ReadingPlan {
@@ -130,6 +146,7 @@ class ReadingPlan {
     final readings = <BibleReading>[];
     final labels = <String>[];
     final labelsEng = <String>[];
+    final labelsJa = <String>[];
     BibleBook? book;
     int? verseChapter; // 바로 앞 조각이 절 단위였다면 그 장
 
@@ -222,12 +239,17 @@ class ReadingPlan {
           ? 'Psalm'
           : book.englishName;
       labelsEng.add('${namesBook ? '$bookEng ' : ''}$range');
+      final bookJa = BibleVersion.japaneseName(book.koreanShort);
+      final unitJa =
+          startVerse != null ? '' : (book.koreanShort == '시' ? '篇' : '章');
+      labelsJa.add('${namesBook ? '$bookJa ' : ''}$range$unitJa');
     }
 
     if (readings.isEmpty) return null;
     return QtPassage(
       label: labels.join(', '),
       labelEng: labelsEng.join(', '),
+      labelJa: labelsJa.join(', '),
       readings: readings,
     );
   }

@@ -22,6 +22,7 @@
  */
 
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/bible_version.dart';
 
 /**
  * PreferencesService 클래스
@@ -72,10 +73,6 @@ class PreferencesService {
   /// 본문 기본 폰트 크기 (18.0)
   static const double defaultBodySize = 20.0;
   
-  /// 번역 기본 설정 (한글)
-  /// 'korean', 'esv', 'compare' 중 하나
-  static const String defaultTranslation = 'korean';
-
   // ========== 초기화 ==========
   
   /**
@@ -134,17 +131,15 @@ class PreferencesService {
   /**
    * 번역 설정 저장
    * 
-   * @param translation 번역 설정
-   *   - 'korean': 개역개정 한글
-   *   - 'esv': English Standard Version
-   *   - 'compare': 한글+영어 비교
+   * @param translation 기준 역본과 비교 역본
+   *   저장 형식: 'korean', 'esv', 'korean+japanese' 등
    * 
    * 사용 위치:
    * - TranslationDialog: 사용자가 번역 선택 시
    */
-  Future<void> saveTranslation(String translation) async {
-    await _prefs?.setString(_keyTranslation, translation);
-    print('💾 역본 저장: $translation');
+  Future<void> saveTranslation(TranslationSetting translation) async {
+    await _prefs?.setString(_keyTranslation, translation.encode());
+    print('💾 역본 저장: ${translation.encode()}');
   }
 
   // ========== 불러오기 메서드 ==========
@@ -183,17 +178,14 @@ class PreferencesService {
   /**
    * 저장된 번역 설정 불러오기
    * 
-   * @return 저장된 번역 설정, 없으면 기본값('korean') 반환
+   * @return 저장된 번역 설정, 없으면 기본값(개역개정) 반환
    * 
    * 사용 위치:
    * - BiblePage: 어떤 번역을 표시할지 결정
    * - TranslationDialog: 현재 선택된 번역 표시
    */
-  String getTranslation() {
-    final translation = _prefs?.getString(_keyTranslation) ?? defaultTranslation;
-    print('📖 역본 불러오기: $translation');
-    return translation;
-  }
+  TranslationSetting getTranslation() =>
+      TranslationSetting.decode(_prefs?.getString(_keyTranslation));
 
   // ========== 설정 초기화 ==========
 
